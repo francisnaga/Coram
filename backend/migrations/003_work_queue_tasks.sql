@@ -351,7 +351,7 @@ DECLARE
   v_previous_status text;
   v_new_status text;
 BEGIN
-  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships FROM public.firm_memberships
+  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_actor_membership_id IS NULL OR NOT public.can_update_work_item(p_work_item_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this work item' USING ERRCODE = '42501';
