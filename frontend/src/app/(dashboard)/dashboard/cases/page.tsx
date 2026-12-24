@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { casesApi, clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Briefcase, Search, Trash2, Edit2, Filter } from 'lucide-react';
+import { Briefcase, Search, Filter } from 'lucide-react';
 
 export default function CasesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -30,13 +30,6 @@ export default function CasesPage() {
       queryClient.invalidateQueries({ queryKey: ['cases'] });
       setIsModalOpen(false);
       setFormData({ title: '', client_id: '', type: 'Civil', status: 'open' });
-    }
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: casesApi.delete,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cases'] });
     }
   });
 
@@ -91,19 +84,6 @@ export default function CasesPage() {
             
             <div className="flex items-center justify-between pt-4 border-t border-white/5">
                 <span className="text-xs text-muted-foreground">Created {new Date(c.created_at).toLocaleDateString()}</span>
-                <div className="flex gap-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-white">
-                        <Edit2 className="h-3 w-3" />
-                    </Button>
-                    <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => deleteMutation.mutate(c.id)}
-                    >
-                        <Trash2 className="h-3 w-3" />
-                    </Button>
-                </div>
             </div>
           </div>
         ))}
