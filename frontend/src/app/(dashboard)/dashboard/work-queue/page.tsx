@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ClipboardList, Plus, Search, X, ListChecks } from 'lucide-react';
+import { ClipboardList, Plus, Search, X, ListChecks } from 'lucide-react';
 import axios from 'axios';
 import { mattersApi, workItemsApi, tasksApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
