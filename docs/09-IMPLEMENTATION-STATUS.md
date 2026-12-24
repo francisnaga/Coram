@@ -218,3 +218,19 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Enabled RLS on `matter_reference_counters`, explicitly revoked table privileges from `PUBLIC`, `anon` and `authenticated`, and extended migration 002 verification to require RLS on all six matter-management tables.
 - CI run #167 passed frontend lint, typecheck and production build, plus backend typecheck and tests: https://github.com/francisnaga/Legal-Ai-Assistant/actions/runs/51585797275.
 - This is static/CI validation only. It does not prove PostgreSQL migration execution or tenant isolation. Continue to require a disposable Supabase staging project and authenticated multi-user RLS tests.
+
+
+## Repository hygiene and database privilege hardening — 2026-12-24
+
+- PR #3 merged: `matter_reference_counters` now has RLS enabled, direct privileges are revoked from PUBLIC/anon/authenticated, and migration verification checks all six matter-management tables.
+- PR #5 merged: removed tracked `backend/node_modules` files from the current tree while preserving package manifests and lockfile. The current tree no longer contains `backend/node_modules`.
+- PR #4 merged: revoked PUBLIC EXECUTE on trigger-only functions in migrations 002–004, including matter reference assignment, matter/task/work-item/diary updated-at triggers and firm matter-type seeding trigger. Added backend regression tests for counter RLS and trigger function privileges.
+- PR #4 CI run #170 passed frontend lint, typecheck, Next.js build, backend typecheck and tests: https://github.com/francisnaga/Legal-Ai-Assistant/actions/runs/51586797256.
+- These changes improve the checked-in migration definitions. They do not alter any live Supabase database and do not establish runtime RLS correctness.
+
+## Remaining external blockers
+
+- The connected Supabase account currently lists projects `Quick-invoice` and `whatsapp-ai-desk`; neither is identified as Chambers OS. No database changes have been applied to either project.
+- The owner must identify the correct Chambers OS Supabase project/account or explicitly approve a new staging project after reviewing its quoted cost and organization.
+- Historical Supabase/OpenAI credentials were exposed in Git history. This repository cleanup does not revoke those credentials or purge historical commits. Rotate/revoke the affected credentials in their provider dashboards, review provider usage, and then plan a coordinated Git-history cleanup.
+- No production deployment or privileged legal-data pilot is authorised by this implementation status. Staging migration execution, two-firm authenticated RLS tests, private durable document storage, backup/restore and security review remain release gates.
