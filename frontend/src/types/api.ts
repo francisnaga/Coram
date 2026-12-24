@@ -157,3 +157,101 @@ export interface MatterPartyInput {
   clientId?: string;
   isPrimary: boolean;
 }
+
+
+export type WorkItemSourceType =
+  | 'new_client_request'
+  | 'court_notice'
+  | 'client_instruction'
+  | 'incoming_document'
+  | 'email'
+  | 'approval_request'
+  | 'other';
+
+export type WorkItemStatus = 'new' | 'in_review' | 'waiting' | 'triaged' | 'dismissed';
+
+export interface WorkItemRecord {
+  id: string;
+  source_type: WorkItemSourceType;
+  title: string;
+  description: string | null;
+  status: WorkItemStatus;
+  priority: MatterPriority;
+  received_at: string;
+  triaged_at: string | null;
+  triage_note: string | null;
+  assigned_to_membership_id: string | null;
+  matter_id: string | null;
+  matters?: {
+    id: string;
+    reference: string;
+    title: string;
+  } | null;
+  tasks?: Array<{
+    id: string;
+    title: string;
+    status: TaskStatus;
+    priority: MatterPriority;
+    due_at: string | null;
+  }>;
+}
+
+export interface WorkItemInput {
+  sourceType: WorkItemSourceType;
+  title: string;
+  description?: string;
+  priority: MatterPriority;
+  matterId?: string;
+}
+
+export interface WorkItemUpdateInput {
+  status?: WorkItemStatus;
+  priority?: MatterPriority;
+  matterId?: string;
+  assignedToMembershipId?: string;
+  triageNote?: string;
+}
+
+export type TaskStatus = 'open' | 'in_progress' | 'blocked' | 'completed' | 'cancelled';
+
+export interface TaskRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: MatterPriority;
+  due_at: string | null;
+  completed_at: string | null;
+  assigned_to_membership_id: string;
+  matter_id: string | null;
+  source_work_item_id: string | null;
+  matters?: {
+    id: string;
+    reference: string;
+    title: string;
+  } | null;
+  work_items?: {
+    id: string;
+    title: string;
+    source_type: WorkItemSourceType;
+  } | null;
+}
+
+export interface TaskInput {
+  title: string;
+  description?: string;
+  priority: MatterPriority;
+  matterId?: string;
+  dueAt?: string;
+  assignedToMembershipId?: string;
+  sourceWorkItemId?: string;
+}
+
+export interface TaskUpdateInput {
+  status?: TaskStatus;
+  title?: string;
+  description?: string;
+  priority?: MatterPriority;
+  dueAt?: string;
+  assignedToMembershipId?: string;
+}
