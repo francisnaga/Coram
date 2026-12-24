@@ -128,7 +128,7 @@ export interface MatterDetailRecord extends Omit<MatterListItem, 'matter_parties
   closed_at: string | null;
   created_at: string;
   lead_membership_id: string;
-  matter_types: (MatterTypeRecord & { sort_order?: number }) | null;
+  matter_types: Omit<MatterTypeRecord, 'sort_order'> | null;
   matter_parties: MatterPartyRecord[];
   matter_assignments: MatterAssignmentRecord[];
   matter_activity: MatterActivityRecord[];
