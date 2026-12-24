@@ -2,7 +2,7 @@
 'use client';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, Briefcase, FileText, MessageSquare } from 'lucide-react';
+import { Users, Briefcase } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { clientsApi, casesApi } from '@/lib/api';
 
@@ -12,9 +12,7 @@ export default function DashboardPage() {
 
   const stats = [
     { name: 'Total Clients', value: clients?.data?.length || 0, icon: Users, color: 'text-blue-500' },
-    { name: 'Active Cases', value: cases?.data?.filter((c: any) => c.status === 'open').length || 0, icon: Briefcase, color: 'text-purple-500' },
-    { name: 'Total Documents', value: '...', icon: FileText, color: 'text-pink-500' },
-    { name: 'AI Responses', value: '...', icon: MessageSquare, color: 'text-emerald-500' },
+    { name: 'Active Cases', value: cases?.data?.filter((c) => c.status === 'open').length || 0, icon: Briefcase, color: 'text-purple-500' },
   ];
 
   return (
@@ -24,7 +22,7 @@ export default function DashboardPage() {
         <p className="text-muted-foreground">Welcome back to your Legal AI Assistant.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2">
         {stats.map((stat) => (
           <Card key={stat.name} className="glass-panel border-white/5">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -73,7 +71,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
              <div className="space-y-4">
-              {clients?.data?.slice(0, 5).map((client: any) => (
+              {clients?.data?.slice(0, 5).map((client) => (
                 <div key={client.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
                    <p className="font-medium text-white">{client.name}</p>
                    <p className="text-xs text-muted-foreground">{new Date(client.created_at).toLocaleDateString()}</p>
