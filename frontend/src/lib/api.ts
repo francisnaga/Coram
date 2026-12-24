@@ -54,10 +54,22 @@ export const chatApi = {
     api.get<ChatMessageRecord[]>(`/chat/${caseId}`),
 };
 
+export interface FirmListResponse {
+  data: FirmRecord[];
+}
+
+export interface FirmCreateResponse {
+  data: {
+    id: string;
+    name: string;
+    membership: FirmRecord['membership'];
+  };
+}
+
 export const firmsApi = {
-  list: () => api.get<FirmRecord[]>('/firms'),
+  list: () => api.get<FirmListResponse>('/firms'),
   create: (name: string) =>
-    api.post<{ id: string; name: string; membership: FirmRecord['membership'] }>('/firms', { name }),
+    api.post<FirmCreateResponse>('/firms', { name }),
 };
 
 export default api;
