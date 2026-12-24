@@ -44,7 +44,7 @@ SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public'
-  AND c.relname IN ('matter_types', 'matters', 'matter_assignments', 'matter_parties', 'matter_activity')
+  AND c.relname IN ('matter_types', 'matter_reference_counters', 'matters', 'matter_assignments', 'matter_parties', 'matter_activity')
 ORDER BY c.relname;
 
 -- 7. Confirm matter reference counter totals are not behind the issued matter count.
@@ -60,4 +60,4 @@ LEFT JOIN public.matter_reference_counters mc
 GROUP BY m.firm_id, EXTRACT(YEAR FROM (m.created_at AT TIME ZONE f.timezone))
 HAVING max(mc.last_value) IS NULL OR max(mc.last_value) < count(*);
 
--- Queries returning zero rows are expected, except query 6 which should list all five tables with rls_enabled = true.
+-- Queries returning zero rows are expected, except query 6 which should list all six tables with rls_enabled = true.

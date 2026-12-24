@@ -569,6 +569,7 @@ CREATE POLICY clients_update_firm_access ON public.clients
   );
 
 ALTER TABLE public.matter_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.matter_reference_counters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matter_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matter_parties ENABLE ROW LEVEL SECURITY;
@@ -599,7 +600,7 @@ DROP POLICY IF EXISTS matter_activity_select_accessible ON public.matter_activit
 CREATE POLICY matter_activity_select_accessible ON public.matter_activity
   FOR SELECT TO authenticated USING (public.has_matter_access(matter_id, 'read'));
 
-REVOKE ALL ON public.matter_reference_counters FROM anon, authenticated;
+REVOKE ALL ON public.matter_reference_counters FROM PUBLIC, anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.matter_types FROM anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.matter_assignments FROM anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.matter_parties FROM anon, authenticated;
