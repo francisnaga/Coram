@@ -255,3 +255,74 @@ export interface TaskUpdateInput {
   dueAt?: string;
   assignedToMembershipId?: string;
 }
+
+
+export type DiaryEventType = 'hearing' | 'filing_deadline' | 'appointment' | 'meeting' | 'follow_up' | 'other';
+export type DiaryEventStatus = 'scheduled' | 'completed' | 'cancelled';
+export type DiaryVerificationStatus = 'not_required' | 'unverified' | 'verified' | 'disputed';
+export type DiarySourceType = 'court_notice' | 'court_portal' | 'email' | 'client_instruction' | 'manual' | 'other';
+
+export interface DiaryEventActivityRecord {
+  id: string;
+  action: string;
+  summary: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface DiaryEventRecord {
+  id: string;
+  event_type: DiaryEventType;
+  title: string;
+  description: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  all_day: boolean;
+  timezone: string;
+  location: string | null;
+  source_type: DiarySourceType;
+  source_reference: string | null;
+  source_note: string | null;
+  status: DiaryEventStatus;
+  verification_status: DiaryVerificationStatus;
+  assigned_to_membership_id: string;
+  created_by_membership_id: string;
+  verified_by_membership_id: string | null;
+  verified_at: string | null;
+  verification_note: string | null;
+  matter_id: string | null;
+  matters?: {
+    id: string;
+    reference: string;
+    title: string;
+  } | null;
+  diary_event_activity?: DiaryEventActivityRecord[];
+}
+
+export interface DiaryEventInput {
+  eventType: DiaryEventType;
+  title: string;
+  description?: string;
+  startsAt: string;
+  endsAt?: string;
+  allDay: boolean;
+  timezone?: string;
+  location?: string;
+  sourceType: DiarySourceType;
+  sourceReference?: string;
+  sourceNote?: string;
+  matterId?: string;
+  assignedToMembershipId?: string;
+}
+
+export interface DiaryEventUpdateInput {
+  status?: DiaryEventStatus;
+  title?: string;
+  description?: string;
+  startsAt?: string;
+  endsAt?: string;
+  allDay?: boolean;
+  location?: string;
+  sourceReference?: string;
+  sourceNote?: string;
+}
