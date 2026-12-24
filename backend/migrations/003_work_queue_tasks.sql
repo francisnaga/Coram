@@ -692,4 +692,9 @@ GRANT EXECUTE ON FUNCTION public.update_work_item(uuid, uuid, text, text, uuid, 
 GRANT EXECUTE ON FUNCTION public.create_task(uuid, text, text, text, uuid, timestamptz, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_task(uuid, uuid, text, text, text, text, timestamptz, uuid) TO authenticated;
 
+
+-- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
+REVOKE ALL ON FUNCTION public.set_work_item_updated_at() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.set_task_updated_at() FROM PUBLIC;
+
 COMMIT;

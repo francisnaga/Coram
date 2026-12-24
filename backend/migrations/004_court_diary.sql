@@ -528,4 +528,8 @@ GRANT EXECUTE ON FUNCTION public.update_diary_event(uuid, uuid, text, text, text
 GRANT EXECUTE ON FUNCTION public.verify_diary_event(uuid, uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.dispute_diary_event(uuid, uuid, text) TO authenticated;
 
+
+-- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
+REVOKE ALL ON FUNCTION public.set_diary_event_updated_at() FROM PUBLIC;
+
 COMMIT;

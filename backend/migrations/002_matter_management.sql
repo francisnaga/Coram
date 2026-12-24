@@ -631,4 +631,10 @@ GRANT EXECUTE ON FUNCTION public.create_matter(uuid, text, uuid, text, text, uui
 GRANT EXECUTE ON FUNCTION public.create_matter_party(uuid, uuid, text, text, text, uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_matter(uuid, uuid, text, text, uuid, text, text) TO authenticated;
 
+
+-- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
+REVOKE ALL ON FUNCTION public.seed_matter_types_after_firm_insert() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assign_matter_reference() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.set_matter_updated_at() FROM PUBLIC;
+
 COMMIT;
