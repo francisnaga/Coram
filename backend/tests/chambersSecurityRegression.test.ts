@@ -63,7 +63,7 @@ test('SECURITY DEFINER functions are not executable by PUBLIC by default', () =>
     )];
 
     for (const match of functions) {
-      const functionName = match[1];
+      const functionName = match[1]!;
       if (!/SECURITY DEFINER/i.test(match[0])) continue;
 
       assert.ok(
