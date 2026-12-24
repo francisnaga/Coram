@@ -295,6 +295,11 @@ export interface DiaryEventRecord {
     id: string;
     reference: string;
     title: string;
+    matter_assignments?: Array<{
+      membership_id: string;
+      access_level: 'read' | 'work' | 'manage';
+      revoked_at: string | null;
+    }>;
   } | null;
   diary_event_activity?: DiaryEventActivityRecord[];
 }
