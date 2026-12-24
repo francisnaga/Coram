@@ -12,14 +12,14 @@ test('matter reference counter is protected by RLS and has no client grants', ()
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.assign_matter_reference\(\) FROM PUBLIC;/i);
 });
 
-test('trigger-only SECURITY DEFINER functions are not executable by PUBLIC', () => {
+test('trigger-only functions are not executable by PUBLIC', () => {
   const cases = [
     ['002_matter_management.sql', [
       'seed_matter_types_after_firm_insert',
       'assign_matter_reference',
       'set_matter_updated_at',
     ]],
-    ['003_work_queue_tasks.sql', ['set_work_item_updated_at']],
+    ['003_work_queue_tasks.sql', ['set_work_item_updated_at', 'set_task_updated_at']],
     ['004_court_diary.sql', ['set_diary_event_updated_at']],
   ] as const;
 
