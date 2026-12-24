@@ -1,91 +1,94 @@
-
 'use client';
 
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, Briefcase, FileText, MessageSquare } from 'lucide-react';
+import { Users, BriefcaseBusiness, ArrowRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { clientsApi, casesApi } from '@/lib/api';
+import { clientsApi, mattersApi } from '@/lib/api';
 
 export default function DashboardPage() {
-  const { data: clients } = useQuery({ queryKey: ['clients'], queryFn: clientsApi.list });
-  const { data: cases } = useQuery({ queryKey: ['cases'], queryFn: casesApi.list });
+  const clientsQuery = useQuery({
+    queryKey: ['clients'],
+    queryFn: async () => (await clientsApi.list()).data,
+  });
+  const mattersQuery = useQuery({
+    queryKey: ['matters', { search: undefined, status: undefined }],
+    queryFn: async () => (await mattersApi.list()).data.data,
+  });
+
+  const clients = clientsQuery.data ?? [];
+  const matters = mattersQuery.data ?? [];
+  const activeMatters = matters.filter((matter) => matter.status === 'open' || matter.status === 'on_hold');
 
   const stats = [
-    { name: 'Total Clients', value: clients?.data?.length || 0, icon: Users, color: 'text-blue-500' },
-    { name: 'Active Cases', value: cases?.data?.filter((c: any) => c.status === 'open').length || 0, icon: Briefcase, color: 'text-purple-500' },
-    { name: 'Total Documents', value: '...', icon: FileText, color: 'text-pink-500' },
-    { name: 'AI Responses', value: '...', icon: MessageSquare, color: 'text-emerald-500' },
+    { name: 'Clients visible to you', value: clients.length, icon: Users },
+    { name: 'Active matters', value: activeMatters.length, icon: BriefcaseBusiness },
   ];
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-white">Dashboard Overview</h1>
-        <p className="text-muted-foreground">Welcome back to your Legal AI Assistant.</p>
-      </div>
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Chambers</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">Overview</h1>
+        <p className="mt-2 text-sm text-muted-foreground">A view of the matters and client records available to your account.</p>
+      </header>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {stats.map((stat) => (
-          <Card key={stat.name} className="glass-panel border-white/5">
+          <Card key={stat.name} className="border-border bg-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {stat.name}
-              </CardTitle>
-              <stat.icon className={`h-4 w-4 ${stat.color}`} />
+              <CardTitle className="text-sm font-medium text-muted-foreground">{stat.name}</CardTitle>
+              <stat.icon className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-white">{stat.value}</div>
+              <div className="text-3xl font-semibold tabular-nums text-foreground">
+                {clientsQuery.isLoading || mattersQuery.isLoading ? '—' : stat.value}
+              </div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="glass-panel border-white/5">
-          <CardHeader>
-            <CardTitle className="text-white">Recent Cases</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {cases?.data?.slice(0, 5).map((c: any) => (
-                <div key={c.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
-                  <div>
-                    <p className="font-medium text-white">{c.title}</p>
-                    <p className="text-xs text-muted-foreground">{c.type} • {c.clients?.name}</p>
-                  </div>
-                  <span className={`px-2 py-1 rounded-full text-[10px] uppercase font-bold ${
-                    c.status === 'open' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'
-                  }`}>
-                    {c.status}
-                  </span>
+      <section className="rounded-xl border border-border bg-card">
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Recently updated matters</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Your latest matter activity.</p>
+          </div>
+          <Link href="/dashboard/matters" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+            All matters <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+        {mattersQuery.isLoading ? (
+          <div className="space-y-3 p-5">
+            {[0, 1, 2].map((value) => <div key={value} className="h-12 animate-pulse rounded-md bg-muted/60" />)}
+          </div>
+        ) : mattersQuery.isError ? (
+          <p className="px-5 py-8 text-sm text-muted-foreground">Matter information is unavailable. Check the database migration and active firm selection.</p>
+        ) : matters.length === 0 ? (
+          <div className="px-5 py-10 text-center">
+            <p className="text-sm text-muted-foreground">No matters are available yet.</p>
+            <Link href="/dashboard/matters" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">Open matter register</Link>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {matters.slice(0, 6).map((matter) => (
+              <Link key={matter.id} href={'/dashboard/matters/' + matter.id} className="flex flex-col gap-2 px-5 py-4 transition-colors hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-semibold text-primary">{matter.reference}</p>
+                  <p className="mt-1 truncate text-sm font-medium text-foreground">{matter.title}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {matter.matter_types?.name || 'Matter'} · {matter.matter_parties?.[0]?.party_name || 'No party linked'}
+                  </p>
                 </div>
-              ))}
-              {(!cases?.data || cases.data.length === 0) && (
-                <p className="text-center text-muted-foreground py-4 text-sm">No cases found.</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="glass-panel border-white/5">
-          <CardHeader>
-            <CardTitle className="text-white">Recent Clients</CardTitle>
-          </CardHeader>
-          <CardContent>
-             <div className="space-y-4">
-              {clients?.data?.slice(0, 5).map((client: any) => (
-                <div key={client.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
-                   <p className="font-medium text-white">{client.name}</p>
-                   <p className="text-xs text-muted-foreground">{new Date(client.created_at).toLocaleDateString()}</p>
-                </div>
-              ))}
-              {(!clients?.data || clients.data.length === 0) && (
-                <p className="text-center text-muted-foreground py-4 text-sm">No clients found.</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                <span className="w-fit rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
+                  {matter.status.replace('_', ' ')}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -38,11 +38,11 @@ export default function AuthPage() {
           password,
         });
         if (error) throw error;
-        router.push('/dashboard');
+        router.push('/workspace');
         router.refresh();
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -106,7 +106,7 @@ export default function AuthPage() {
               className="text-slate-400 hover:text-white transition-colors"
             >
               {mode === 'signin' ? (
-                <>Don't have an account? <span className="text-blue-400 font-medium">Sign up</span></>
+                <>Don&apos;t have an account? <span className="text-blue-400 font-medium">Sign up</span></>
               ) : (
                 <>Already have an account? <span className="text-blue-400 font-medium">Sign in</span></>
               )}

@@ -6,6 +6,11 @@ import uploadRoutes from './routes/uploadRoutes';
 import chatRoutes from './routes/chatRoutes';
 import clientRoutes from './routes/clientRoutes';
 import caseRoutes from './routes/caseRoutes';
+import firmRoutes from './routes/firmRoutes';
+import matterRoutes from './routes/matterRoutes';
+import workItemRoutes from './routes/workItemRoutes';
+import taskRoutes from './routes/taskRoutes';
+import diaryRoutes from './routes/diaryRoutes';
 import { requireAuth } from './middleware/auth';
 
 dotenv.config();
@@ -13,7 +18,23 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 5000;
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    // Non-browser clients may omit Origin; authentication still applies to protected routes.
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin is not allowed by this API'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
+  credentials: false,
+}));
 app.use(express.json());
 
 // import rateLimit from 'express-rate-limit';
@@ -38,6 +59,11 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/chat', chatRoutes); 
 app.use('/api/clients', clientRoutes);
 app.use('/api/cases', caseRoutes);
+app.use('/api/firms', firmRoutes);
+app.use('/api/matters', matterRoutes);
+app.use('/api/work-items', workItemRoutes);
+app.use('/api/tasks', taskRoutes);
+app.use('/api/diary', diaryRoutes);
 
 app.get('/', (req: Request, res: Response) => {
   res.send('Legal AI Assistant Backend is running');
@@ -49,15 +75,12 @@ app.get('/api/protected', requireAuth, (req: Request, res: Response) => {
   res.json({ message: 'This is a protected route', auth: req.auth });
 });
 
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
-
 // Global Error Handler
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   console.error('[Global Error Handler]:', err);
   res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 
-// Hack to keep process alive
-setInterval(() => {}, 1000);
+app.listen(port, () => {
+  console.log(`Server is running on port ${port}`);
+});

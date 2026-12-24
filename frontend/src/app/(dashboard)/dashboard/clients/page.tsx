@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Trash2, Edit2, UserPlus } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 
 export default function ClientsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -28,14 +28,7 @@ export default function ClientsPage() {
     }
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: clientsApi.delete,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-    }
-  });
-
-  const filteredClients = clients?.data?.filter((c: any) => 
+  const filteredClients = clients?.data?.filter((c) => 
     c.name.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -70,32 +63,16 @@ export default function ClientsPage() {
               <th className="p-4 text-sm font-semibold text-white">Name</th>
               <th className="p-4 text-sm font-semibold text-white">Contact Info</th>
               <th className="p-4 text-sm font-semibold text-white">Created At</th>
-              <th className="p-4 text-sm font-semibold text-white text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {isLoading ? (
-              <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">Loading clients...</td></tr>
-            ) : filteredClients?.map((client: any) => (
+              <tr><td colSpan={3} className="p-8 text-center text-muted-foreground">Loading clients...</td></tr>
+            ) : filteredClients?.map((client) => (
               <tr key={client.id} className="hover:bg-white/5 transition-colors">
                 <td className="p-4 text-sm text-white font-medium">{client.name}</td>
                 <td className="p-4 text-sm text-muted-foreground">{client.contact_info || 'N/A'}</td>
                 <td className="p-4 text-sm text-muted-foreground">{new Date(client.created_at).toLocaleDateString()}</td>
-                <td className="p-4 text-right">
-                  <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-white">
-                      <Edit2 className="h-4 w-4" />
-                    </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => deleteMutation.mutate(client.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </td>
               </tr>
             ))}
             {filteredClients?.length === 0 && (

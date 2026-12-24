@@ -4,7 +4,7 @@
 import { createClient } from '../lib/supabase';
 
 import { useState, useRef, useEffect } from 'react';
-import { useApi, chatApi } from '../lib/api';
+import { chatApi } from '../lib/api';
 import { Send, User, Bot, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -17,7 +17,6 @@ interface Message {
 }
 
 export default function ChatSection({ caseId }: { caseId: string }) {
-  const api = useApi();
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -29,7 +28,7 @@ export default function ChatSection({ caseId }: { caseId: string }) {
     const loadHistory = async () => {
         try {
             const { data } = await chatApi.getHistory(caseId);
-            setMessages(data.map((m: any) => ({ role: m.role, content: m.content })));
+            setMessages(data.map((m) => ({ role: m.role, content: m.content })));
         } catch (error) {
             console.error('Failed to load history:', error);
         }
@@ -49,8 +48,10 @@ export default function ChatSection({ caseId }: { caseId: string }) {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
+      if (!token) throw new Error('Your session has expired. Sign in again.');
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/chat`, {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const response = await fetch(`${apiBaseUrl}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -74,7 +75,7 @@ export default function ChatSection({ caseId }: { caseId: string }) {
         setMessages((prev) => {
           const newMessages = [...prev];
           const lastMessage = newMessages[newMessages.length - 1];
-          if (lastMessage.role === 'assistant') {
+          if (lastMessage?.role === 'assistant') {
             lastMessage.content += text;
           }
           return newMessages;

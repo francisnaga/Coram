@@ -6,7 +6,9 @@
   "scripts": {
     "start": "ts-node --transpile-only src/index.ts",
     "dev": "nodemon --exec ts-node --transpile-only src/index.ts",
-    "build": "tsc"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test -r ts-node/register tests/*.test.ts"
   },
   "keywords": [],
   "author": "",

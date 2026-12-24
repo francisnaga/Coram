@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { casesApi, clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Briefcase, Search, Plus, Trash2, Edit2, Filter } from 'lucide-react';
+import { Briefcase, Search, Filter } from 'lucide-react';
 
 export default function CasesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -33,14 +33,7 @@ export default function CasesPage() {
     }
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: casesApi.delete,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cases'] });
-    }
-  });
-
-  const filteredCases = cases?.data?.filter((c: any) => 
+  const filteredCases = cases?.data?.filter((c) => 
     c.title.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -74,7 +67,7 @@ export default function CasesPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {casesLoading ? (
             <div className="col-span-full py-12 text-center text-muted-foreground">Loading cases...</div>
-        ) : filteredCases?.map((c: any) => (
+        ) : filteredCases?.map((c) => (
           <div key={c.id} className="glass-panel p-6 rounded-2xl border border-white/5 hover:border-white/10 transition-all group">
             <div className="flex justify-between items-start mb-4">
               <div className={`p-2 rounded-lg ${c.status === 'open' ? 'bg-blue-500/10 text-blue-400' : 'bg-slate-500/10 text-slate-400'}`}>
@@ -91,19 +84,6 @@ export default function CasesPage() {
             
             <div className="flex items-center justify-between pt-4 border-t border-white/5">
                 <span className="text-xs text-muted-foreground">Created {new Date(c.created_at).toLocaleDateString()}</span>
-                <div className="flex gap-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-white">
-                        <Edit2 className="h-3 w-3" />
-                    </Button>
-                    <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => deleteMutation.mutate(c.id)}
-                    >
-                        <Trash2 className="h-3 w-3" />
-                    </Button>
-                </div>
             </div>
           </div>
         ))}
@@ -137,7 +117,7 @@ export default function CasesPage() {
                    onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
                 >
                     <option value="" className="bg-slate-900">Select Client</option>
-                    {clients?.data?.map((client: any) => (
+                    {clients?.data?.map((client) => (
                         <option key={client.id} value={client.id} className="bg-slate-900">{client.name}</option>
                     ))}
                 </select>
