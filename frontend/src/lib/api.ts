@@ -13,6 +13,12 @@ import type {
   MatterPartyInput,
   MatterTypeRecord,
   MatterUpdateInput,
+  WorkItemInput,
+  WorkItemRecord,
+  WorkItemUpdateInput,
+  TaskInput,
+  TaskRecord,
+  TaskUpdateInput,
 } from '@/types/api';
 
 const api = axios.create({
@@ -103,4 +109,41 @@ export const mattersApi = {
     api.patch<{ data: { id: string } }>('/matters/' + id, data),
   addParty: (id: string, data: MatterPartyInput) =>
     api.post<{ data: { id: string } }>('/matters/' + id + '/parties', data),
+};
+
+
+export interface WorkItemListResponse {
+  data: WorkItemRecord[];
+}
+
+export interface WorkItemDetailResponse {
+  data: WorkItemRecord;
+}
+
+export interface TaskListResponse {
+  data: TaskRecord[];
+}
+
+export interface TaskDetailResponse {
+  data: TaskRecord;
+}
+
+export const workItemsApi = {
+  list: (filters?: { search?: string; status?: string; priority?: string; sourceType?: string }) =>
+    api.get<WorkItemListResponse>('/work-items', { params: filters }),
+  get: (id: string) => api.get<WorkItemDetailResponse>('/work-items/' + id),
+  create: (data: WorkItemInput) =>
+    api.post<{ data: { id: string } }>('/work-items', data),
+  update: (id: string, data: WorkItemUpdateInput) =>
+    api.patch<{ data: { id: string } }>('/work-items/' + id, data),
+};
+
+export const tasksApi = {
+  list: (filters?: { search?: string; status?: string; priority?: string; due?: string }) =>
+    api.get<TaskListResponse>('/tasks', { params: filters }),
+  get: (id: string) => api.get<TaskDetailResponse>('/tasks/' + id),
+  create: (data: TaskInput) =>
+    api.post<{ data: { id: string } }>('/tasks', data),
+  update: (id: string, data: TaskUpdateInput) =>
+    api.patch<{ data: { id: string } }>('/tasks/' + id, data),
 };
