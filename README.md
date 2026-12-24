@@ -1,93 +1,133 @@
-<p align="center">
-  <img src="public/legal-ai-mark.svg" alt="Legal AI Assistant Brand Mark" width="100" height="100" />
-</p>
+![Chambers OS](public/chambers-os-logo.svg)
 
-<h1 align="center">Legal AI Assistant</h1>
+# Chambers OS
 
-<p align="center">
-  <strong>Legal AI assistant utilizing Retrieval-Augmented Generation (RAG) for intelligent case law analysis and document querying.</strong>
-</p>
+**The operating system for a modern legal practice.**
 
-<p align="center">
-  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Framework-Next.js-black?logo=next.js&logoColor=white" alt="Next.js" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/Language-TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://www.langchain.com/"><img src="https://img.shields.io/badge/Orchestration-LangChain-1C3C3C?logo=langchain&logoColor=white" alt="LangChain" /></a>
-  <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Styling-Tailwind%20CSS-38B2AC?logo=tailwind-css&logoColor=white" alt="Tailwind CSS" /></a>
-</p>
+Chambers OS is a matter-centred workspace for running the day-to-day operations of a law office. It brings client records, matters, incoming work, tasks and court dates into one structured system, with firm-level access controls at its core.
 
----
+Built for real chambers: clear records, accountable work and fewer things slipping through the cracks.
 
-## Overview
+> Chambers OS is practice-management software, not a source of legal advice. Lawyers remain responsible for legal judgment, filings, deadlines and client communications.
 
-Legal AI Assistant is a specialized document intelligence application engineered for attorneys, legal researchers, and corporate legal departments. Reviewing lengthy contracts, legal briefs, judicial rulings, and statutes manually takes substantial billable hours.
+## What it does
 
-This platform applies Retrieval-Augmented Generation (RAG) to legal documents, enabling users to upload PDF case files and execute semantic queries with exact paragraph citations, synthesized legal summaries, and hallucination-free answers anchored directly to the uploaded documents.
+- **Firm workspaces** — keep each firm's operational data within its own tenant boundary.
+- **Client register** — maintain a searchable record of clients.
+- **Matter management** — organise matters, parties, assignments, references and activity history.
+- **Work queue** — capture incoming work, triage it and convert it into assigned tasks.
+- **Tasks** — track ownership, priority, due dates and completion.
+- **Court diary** — record hearings, filing deadlines, appointments and follow-ups, with source notes and verification status.
+- **Access control** — enforce firm and matter access in the database, not just in the interface.
 
----
+## Product status
 
-## Key Features
+The current foundation covers firm onboarding, client and matter management, work queue, tasks and court diary.
 
-- **Document Ingestion & Chunking**: Intelligent PDF and text parsing that splits legal briefs by section headers, clauses, and numbered paragraphs.
-- **Vector Search & Semantic Retrieval**: Vector embeddings generated and indexed for high-precision cosine similarity retrieval.
-- **Cited Responses**: Every AI-generated response includes direct citations and snippet quotations to verify against the source material.
-- **Strict Privacy Safeguards**: Local or tenant-isolated processing preventing confidential client data from leaking into public training sets.
-- **Contract Risk Analysis**: Specialized prompt workflows highlighting indemnity clauses, termination penalties, and liability caps.
+Some capabilities are deliberately not enabled yet:
 
----
+- Document upload and download are disabled while private, durable document storage and access checks are completed.
+- AI chat and document analysis are not enabled.
+- Calendar integrations, notifications and staff invitation workflows remain future work.
 
-## Technical Architecture
+This is intentional. Legal records need dependable permissions and storage before convenience features are switched on.
 
-1. **Ingestion**: PDF documents are parsed and cleaned using PDF parsers.
-2. **Chunking**: Recursive text splitters preserve clause hierarchy and paragraph continuity.
-3. **Embedding**: Chunks are transformed into dense vector representations.
-4. **Retrieval**: User queries are embedded and compared against the document vector index.
-5. **Generation**: Top matching contexts are assembled into an anchored prompt context for LLM completion.
+## Architecture
 
----
+The repository is a two-service application:
 
-## Tech Stack
+| Service | Location | Responsibility |
+| --- | --- | --- |
+| Web app | `frontend/` | Next.js application and user interface |
+| API | `backend/` | Express API and authenticated business operations |
 
-| Layer | Technology |
-|---|---|
-| Framework | Next.js (App Router) |
-| Language | TypeScript |
-| AI / RAG | LangChain / Vector Store |
-| UI | Tailwind CSS |
+The browser calls the API through the same-origin `/api` path. Vercel Services routes application pages to the frontend and API requests to the backend.
 
----
+### Stack
 
-## Getting Started
+- Next.js and React
+- TypeScript
+- Express
+- Supabase Auth and PostgreSQL
+- Row-level security (RLS)
+- Tailwind CSS
+- Vercel Services
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/francisnaga/Legal-Ai-Assistant.git
-   cd Legal-Ai-Assistant
-   ```
+### Tenant model
 
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+Chambers-owned tables and functions live in the dedicated `chambers` Postgres schema. Firm membership and matter access are enforced with database policies and request-scoped authenticated clients.
 
-3. **Configure environment variables**:
-   Create a `.env.local` file:
-   ```env
-   OPENAI_API_KEY=your_api_key_or_gemini_key
-   ```
+The selected Supabase project also hosts other applications. Its existing `public` and `orvane` schemas must remain untouched. Supabase Auth is project-wide, so identity storage is shared even though Chambers business data is isolated.
 
-4. **Run development server**:
-   ```bash
-   npm run dev
-   ```
+## Local development
 
----
+### Requirements
 
-## Author
+- Node.js 20 or newer
+- npm
+- A Supabase project configured for the Chambers schema
 
-Francis Naga ([Portfolio](https://francisnaga.site) / [GitHub](https://github.com/francisnaga))
+### Install dependencies
 
----
+From the repository root:
+
+```bash
+cd frontend
+npm ci
+
+cd ../backend
+npm ci
+```
+
+### Run locally
+
+Open two terminals from the repository root.
+
+Terminal 1 — frontend:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Terminal 2 — API:
+
+```bash
+cd backend
+npm run dev
+```
+
+Configure each service using its own environment file. Use the variable names documented in [the Vercel deployment guide](docs/14-VERCEL-DEPLOYMENT.md). Never commit environment files or place server secrets in browser-exposed variables.
+
+## Database and deployment
+
+Database migrations are in the repository's Supabase migration directory. Read the migration and verification SQL before applying anything.
+
+**Do not run Chambers migrations against the shared production project until a disposable staging environment has been provisioned and validated.** The current Supabase plan does not support database branching. No Chambers migration has been applied to the live shared project.
+
+Deployment architecture, environment-variable scope, local validation and release gates are documented in [the Vercel deployment guide](docs/14-VERCEL-DEPLOYMENT.md).
+
+## Security and release gates
+
+Chambers OS is not ready for real client records until these checks are complete:
+
+1. Validate all migrations against a disposable Supabase staging project.
+2. Verify tenant isolation across multiple firms, users and membership roles.
+3. Implement and test private document storage, authorised downloads, limits and retention.
+4. Test backup and restore procedures.
+5. Rotate credentials that were exposed in earlier Git history and review provider usage.
+6. Smoke-test authentication, workspace selection and API routing in a Vercel Preview.
+
+A green build is not a substitute for these checks. Do not add production client data before they pass.
+
+## Project principles
+
+- **Matter-centred:** work should have a clear place in the firm's records.
+- **Accountable:** tasks, assignments and important changes should be traceable.
+- **Private by default:** access belongs at the database boundary.
+- **Practical:** build for how chambers actually work, not for a feature checklist.
+- **Incremental:** ship dependable workflows before adding AI or integrations.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE).
