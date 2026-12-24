@@ -1,8 +1,8 @@
 -- Read-only verification queries for 001_firm_foundation.sql.
 -- Run after the migration in the non-production project.
 
--- 1. Auth users without an active membership.
-SELECT au.id AS user_id
+-- 1. Legacy public profiles without an active membership after backfill.
+SELECT u.id AS user_id
 FROM public.users u
 LEFT JOIN public.firm_memberships fm
   ON fm.user_id = u.id AND fm.status = 'active'
