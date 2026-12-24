@@ -194,3 +194,9 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Run `004_court_diary_verify.sql` and test principal/lawyer/clerk/admin, cross-firm and matter-assignment access.
 - Confirm a date change resets verification and records old/new source and date values.
 - The latest CI run for diary changes must finish green before the slice is marked build-verified.
+### Court Diary follow-up hardening
+- Diary API responses now include matter assignments so the UI can show event actions only to principals, administrators on unlinked events, creators/assignees of unlinked events, or members with matter work access.
+- Date verification and dispute controls are restricted in the UI to the same roles/access boundary enforced by PostgreSQL functions.
+- Disputed dates can be resolved with a fresh verification note; changing date/source also resets disputed/verified status to unverified.
+- Diary update activity records previous/new start and end, all-day state, source note/reference, status and verification state.
+- The current full CI rerun is required after these final changes; do not treat this note as confirmation of a passing frontend build.
