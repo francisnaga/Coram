@@ -23,18 +23,28 @@ const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:30
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-app.use(cors({
-  origin(origin, callback) {
-    // Non-browser clients may omit Origin; authentication still applies to protected routes.
-    if (!origin || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error('Origin is not allowed by this API'));
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
-  credentials: false,
-}));
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  const forwardedProtocol = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const protocol = forwardedProtocol || req.protocol;
+  const requestOrigin = host ? `${protocol}://${host}` : null;
+
+  // Same-origin requests (the production Vercel routing model) do not need CORS.
+  if (!origin || origin === requestOrigin) return next();
+
+  return cors({
+    origin(originValue, callback) {
+      if (originValue && allowedOrigins.includes(originValue)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin is not allowed by this API'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
+    credentials: false,
+  })(req, res, next);
+});
 app.use(express.json());
 
 // import rateLimit from 'express-rate-limit';
