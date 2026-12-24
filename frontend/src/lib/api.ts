@@ -1,5 +1,13 @@
 import axios from 'axios';
 import { createClient } from './supabase';
+import type {
+  CaseInput,
+  CaseRecord,
+  ChatMessageRecord,
+  ClientInput,
+  ClientRecord,
+  FirmRecord,
+} from '@/types/api';
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api',
@@ -8,35 +16,48 @@ const api = axios.create({
 api.interceptors.request.use(async (config) => {
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();
-  
+
   if (session?.access_token) {
     config.headers.Authorization = `Bearer ${session.access_token}`;
   }
+
+  if (typeof window !== 'undefined') {
+    const activeFirmId = window.localStorage.getItem('chambers.activeFirmId');
+    if (activeFirmId) config.headers['X-Firm-Id'] = activeFirmId;
+  }
+
   return config;
 });
 
-export const useApi = () => {
-  return api;
-};
+export const useApi = () => api;
 
-// API Helpers
 export const clientsApi = {
-  list: () => api.get('/clients'),
-  create: (data: any) => api.post('/clients', data),
-  update: (id: string, data: any) => api.put(`/clients/${id}`, data),
-  delete: (id: string) => api.delete(`/clients/${id}`),
+  list: () => api.get<ClientRecord[]>('/clients'),
+  create: (data: ClientInput) => api.post<ClientRecord>('/clients', data),
+  update: (id: string, data: Partial<ClientInput>) =>
+    api.put<ClientRecord>(`/clients/${id}`, data),
+  delete: (id: string) => api.delete<void>(`/clients/${id}`),
 };
 
 export const casesApi = {
-  list: () => api.get('/cases'),
-  create: (data: any) => api.post('/cases', data),
-  update: (id: string, data: any) => api.put(`/cases/${id}`, data),
-  delete: (id: string) => api.delete(`/cases/${id}`),
+  list: () => api.get<CaseRecord[]>('/cases'),
+  create: (data: CaseInput) => api.post<CaseRecord>('/cases', data),
+  update: (id: string, data: Partial<CaseInput>) =>
+    api.put<CaseRecord>(`/cases/${id}`, data),
+  delete: (id: string) => api.delete<void>(`/cases/${id}`),
 };
 
 export const chatApi = {
-  sendMessage: (data: { message: string; caseId: string }) => api.post('/chat', data),
-  getHistory: (caseId: string) => api.get(`/chat/${caseId}`),
+  sendMessage: (data: { message: string; caseId: string }) =>
+    api.post('/chat', data),
+  getHistory: (caseId: string) =>
+    api.get<ChatMessageRecord[]>(`/chat/${caseId}`),
+};
+
+export const firmsApi = {
+  list: () => api.get<FirmRecord[]>('/firms'),
+  create: (name: string) =>
+    api.post<{ id: string; name: string; membership: FirmRecord['membership'] }>('/firms', { name }),
 };
 
 export default api;
