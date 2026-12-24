@@ -112,7 +112,8 @@ export const createMatter = async (req: Request, res: Response) => {
 };
 
 export const updateMatter = async (req: Request, res: Response) => {
-  if (!hasValidMatterId(req.params.id)) return res.status(400).json({ error: 'Invalid matter identifier.' });
+  const matterId = getValidMatterId(req);
+  if (!matterId) return res.status(400).json({ error: 'Invalid matter identifier.' });
   const context = getMatterContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
@@ -133,14 +134,15 @@ export const updateMatter = async (req: Request, res: Response) => {
 };
 
 export const createMatterParty = async (req: Request, res: Response) => {
-  if (!hasValidMatterId(req.params.id)) return res.status(400).json({ error: 'Invalid matter identifier.' });
+  const matterId = getValidMatterId(req);
+  if (!matterId) return res.status(400).json({ error: 'Invalid matter identifier.' });
   const context = getMatterContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
   const { partyName, partyType, relationshipRole, clientId, isPrimary } = req.body;
   const { data, error } = await context.client.rpc('create_matter_party', {
     p_firm_id: context.firmId,
-    p_matter_id: req.params.id,
+    p_matter_id: matterId,
     p_party_name: partyName,
     p_relationship_role: relationshipRole,
     p_party_type: partyType ?? 'individual',
