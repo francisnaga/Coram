@@ -356,8 +356,20 @@ BEGIN
     p_firm_id, p_event_id, v_actor_membership_id, v_user_id, 'diary_event.updated',
     CASE WHEN v_reset_verification THEN 'Diary event updated; verification reset' ELSE 'Diary event updated' END,
     jsonb_build_object(
-      'previous_starts_at', v_event.starts_at, 'new_starts_at', v_new_start,
-      'previous_status', v_event.status, 'new_status', coalesce(p_status, v_event.status),
+      'previous_starts_at', v_event.starts_at,
+      'new_starts_at', v_new_start,
+      'previous_ends_at', v_event.ends_at,
+      'new_ends_at', v_new_end,
+      'previous_all_day', v_event.all_day,
+      'new_all_day', coalesce(p_all_day, v_event.all_day),
+      'previous_source_note', v_event.source_note,
+      'new_source_note', coalesce(nullif(btrim(p_source_note), ''), v_event.source_note),
+      'previous_source_reference', v_event.source_reference,
+      'new_source_reference', coalesce(nullif(btrim(p_source_reference), ''), v_event.source_reference),
+      'previous_status', v_event.status,
+      'new_status', coalesce(p_status, v_event.status),
+      'previous_verification_status', v_event.verification_status,
+      'new_verification_status', v_new_verification,
       'verification_reset', v_reset_verification
     )
   );
