@@ -8,7 +8,7 @@ export const chatWithDocument = async (req: Request, res: Response) => {
     const { message, caseId } = req.body;
     const { userId } = (req as any).auth || {};
 
-    console.log(`[Chat] Request from user ${userId} for case ${caseId}: "${message}"`);
+        // Never write client instructions or document content to application logs.
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -19,11 +19,9 @@ export const chatWithDocument = async (req: Request, res: Response) => {
     }
 
     // 1. Generate embedding for user query
-    console.log('[Chat] Generating embedding...');
     const embedding = await generateEmbedding(message);
 
     // 2. Search for relevant chunks scoping to case
-    console.log('[Chat] Searching for relevant chunks in case...');
     const { data: chunks, error: matchError } = await supabase.rpc('match_case_documents', {
       query_embedding: embedding,
       match_threshold: 0.2, 
@@ -37,7 +35,6 @@ export const chatWithDocument = async (req: Request, res: Response) => {
       throw matchError;
     }
 
-    console.log(`[Chat] Found ${chunks?.length || 0} chunks.`);
 
     // 3. Construct context
     let context = '';
@@ -70,7 +67,6 @@ export const chatWithDocument = async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
 
-    console.log('[Chat] Starting stream from OpenAI...');
     const stream = await generateChatResponseStream(messages);
 
     let fullResponse = '';
@@ -92,10 +88,9 @@ export const chatWithDocument = async (req: Request, res: Response) => {
       });
     }
 
-    console.log('[Chat] Stream finished.');
     res.end();
   } catch (error: any) {
-    console.error('Chat error details:', error);
+    console.error('[Chat] Request failed. Sensitive request content was not logged.');
     res.status(500).json({ error: error.message || 'Unknown error' });
   }
 };
