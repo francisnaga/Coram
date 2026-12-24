@@ -119,22 +119,6 @@ export default function TasksPage() {
     updateMutation.mutate({ id: task.id, data: { status: nextStatus } });
   };
 
-  const handleCreate = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormError(null);
-    if (form.title.trim().length < 3) {
-      setFormError('Enter a task title with at least three characters.');
-      return;
-    }
-    createMutation.mutate({
-      title: form.title.trim(),
-      description: form.description.trim() || undefined,
-      priority: form.priority,
-      matterId: form.matterId || undefined,
-      dueAt: form.dueAt ? new Date(form.dueAt).toISOString() : undefined,
-    });
-  };
-
   return (
     <div className="space-y-7">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
