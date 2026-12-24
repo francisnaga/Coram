@@ -16,6 +16,7 @@ Read these documents in order before implementing major schema or workflow chang
 | [Implementation Status](./09-IMPLEMENTATION-STATUS.md) | Delivered work, incomplete items and verification status |
 | [Permission Matrix](./10-PERMISSION-MATRIX.md) | Proposed roles, matter access and open decisions |
 | [Matter Management Specification](./11-MATTER-MANAGEMENT-SPEC.md) | Matter scope, domain rules, acceptance criteria and release gates |
+| [Work Queue and Tasks Specification](./12-WORK-QUEUE-TASKS-SPEC.md) | Incoming work triage, task ownership and release gates |
 
 ## Current state
 
