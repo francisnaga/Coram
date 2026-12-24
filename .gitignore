@@ -1,2 +1,30 @@
-node_modules
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build output
+.next/
+**/.next/
+out/
+dist/
+build/
+coverage/
+
+# Local uploads and generated files
+uploads/
+**/uploads/
+*.log
+*.tsbuildinfo
+
+# Local tooling and OS files
+.vercel/
+.DS_Store
 config.bat
