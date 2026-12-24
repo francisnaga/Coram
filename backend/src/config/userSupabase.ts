@@ -29,7 +29,11 @@ export const createUserSupabaseClient = (accessToken: string) => {
 };
 
 export const getBearerToken = (authorizationHeader?: string) => {
-  if (!authorizationHeader) return null;
-  const match = authorizationHeader.match(/^Bearer\s+(.+)$/i);
-  return match?.[1] ?? null;
+  const header = authorizationHeader?.trim();
+  if (!header) return null;
+
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim();
+
+  return token || null;
 };
