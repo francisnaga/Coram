@@ -108,3 +108,21 @@ The public Git history contained apparent Supabase elevated and OpenAI credentia
 - Implement matter-level access and capabilities before changing old clients/cases APIs to firm-wide access.
 - Replace the old upload pipeline with private durable storage and authorised downloads before handling real client files.
 - Complete the full repository security and dependency audit; `npm ci` reported dependency advisories which still need triage.
+## Workspace onboarding UI
+- Added a first-run /workspace screen that calls the authenticated firm API.
+- Existing accounts with one active workspace are routed to the dashboard and have the workspace ID stored locally.
+- New accounts with no workspace can create one through the create_firm_workspace RPC.
+- Accounts with multiple firm memberships are intentionally blocked from switching in this build; legacy client/case APIs do not yet enforce firm context.
+- Sign-in now routes through workspace setup.
+- Added a proposed role/matter permission matrix and open validation decisions in docs/10-PERMISSION-MATRIX.md.
+
+## Latest verified CI
+
+GitHub Actions run #66 completed successfully for commit ffdd7d2917121e6245469f848959f64c1b3541f0:
+- Frontend lint: passed.
+- Frontend TypeScript typecheck: passed.
+- Next.js production build: passed.
+- Backend TypeScript typecheck: passed.
+- Backend unit tests: passed (4 Bearer-token parser tests).
+
+This verifies compilation and the included unit tests. It does not verify PostgreSQL migration execution, tenant isolation, production security, or the use of real client data.
