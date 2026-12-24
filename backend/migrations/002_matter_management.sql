@@ -384,13 +384,15 @@ BEGIN
     NULLIF(btrim(coalesce(p_description, '')), ''), v_lead_membership_id, v_user_id
   ) RETURNING id, reference INTO v_matter_id, v_reference;
 
-  INSERT INTO public.matter_assignments (
-    firm_id, matter_id, membership_id, assignment_role, access_level, assigned_by
-  ) VALUES (
-    p_firm_id, v_matter_id, v_creator_membership_id,
-    'lead',
-    'manage', v_user_id
-  ) ON CONFLICT (matter_id, membership_id) DO NOTHING;
+  IF v_creator_membership_id = v_lead_membership_id OR v_creator_role = 'lawyer' THEN
+    INSERT INTO public.matter_assignments (
+      firm_id, matter_id, membership_id, assignment_role, access_level, assigned_by
+    ) VALUES (
+      p_firm_id, v_matter_id, v_creator_membership_id,
+      CASE WHEN v_creator_membership_id = v_lead_membership_id THEN 'lead' ELSE 'lawyer' END,
+      'manage', v_user_id
+    ) ON CONFLICT (matter_id, membership_id) DO NOTHING;
+  END IF;
 
   IF v_lead_membership_id <> v_creator_membership_id THEN
     INSERT INTO public.matter_assignments (
@@ -594,6 +596,12 @@ CREATE POLICY matter_parties_select_accessible ON public.matter_parties
 DROP POLICY IF EXISTS matter_activity_select_accessible ON public.matter_activity;
 CREATE POLICY matter_activity_select_accessible ON public.matter_activity
   FOR SELECT TO authenticated USING (public.has_matter_access(matter_id, 'read'));
+
+REVOKE ALL ON public.matter_reference_counters FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.matter_types FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.matter_assignments FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.matter_parties FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.matter_activity FROM anon, authenticated;
 
 GRANT SELECT ON public.matter_types TO authenticated;
 GRANT SELECT ON public.matters TO authenticated;
