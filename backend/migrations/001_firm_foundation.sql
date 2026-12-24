@@ -140,6 +140,20 @@ SET firm_id = cs.firm_id
 FROM public.chat_sessions cs
 WHERE cs.id = cm.session_id AND cm.firm_id IS NULL;
 
+DO $backfill_check$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.clients WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.cases WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.documents WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.document_chunks WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.case_messages WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.chat_sessions WHERE firm_id IS NULL)
+     OR EXISTS (SELECT 1 FROM public.chat_messages WHERE firm_id IS NULL) THEN
+    RAISE EXCEPTION 'Chambers OS migration stopped: one or more legacy rows could not be assigned to a firm. Inspect missing auth users or orphaned relationships; do not guess.';
+  END IF;
+END;
+$backfill_check$;
+
 DO $foreign_keys$
 DECLARE
   item record;
