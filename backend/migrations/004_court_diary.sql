@@ -325,7 +325,7 @@ BEGIN
     RAISE EXCEPTION 'A source note is required for hearings and filing deadlines' USING ERRCODE = '22023';
   END IF;
 
-  v_reset_verification := v_event.verification_status = 'verified' AND (
+  v_reset_verification := v_event.verification_status IN ('verified', 'disputed') AND (
     v_new_start IS DISTINCT FROM v_event.starts_at
     OR v_new_end IS DISTINCT FROM v_event.ends_at
     OR coalesce(p_all_day, v_event.all_day) IS DISTINCT FROM v_event.all_day
@@ -395,6 +395,9 @@ BEGIN
   IF v_event.event_type NOT IN ('hearing', 'filing_deadline') THEN
     RAISE EXCEPTION 'This event does not require legal date verification' USING ERRCODE = '22023';
   END IF;
+  IF v_event.status <> 'scheduled' THEN
+    RAISE EXCEPTION 'Only scheduled diary events can be verified' USING ERRCODE = '22023';
+  END IF;
   IF char_length(btrim(coalesce(v_event.source_note, ''))) < 3 THEN
     RAISE EXCEPTION 'A source note is required before verification' USING ERRCODE = '22023';
   END IF;
@@ -454,6 +457,9 @@ BEGIN
   END IF;
   IF v_event.event_type NOT IN ('hearing', 'filing_deadline') THEN
     RAISE EXCEPTION 'This event does not require legal date verification' USING ERRCODE = '22023';
+  END IF;
+  IF v_event.status <> 'scheduled' THEN
+    RAISE EXCEPTION 'Only scheduled diary events can be disputed' USING ERRCODE = '22023';
   END IF;
   IF v_event.matter_id IS NOT NULL AND NOT public.has_matter_access(v_event.matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to this matter' USING ERRCODE = '42501';
