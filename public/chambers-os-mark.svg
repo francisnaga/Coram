@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Chambers OS mark</title>
+  <desc id="desc">An architectural C-shaped frame with three ordered matter lines.</desc>
+  <rect width="128" height="128" rx="28" fill="#101827"/>
+  <path d="M87 29H57a29 29 0 0 0 0 70h30" fill="none" stroke="#D8B77A" stroke-width="9" stroke-linecap="square"/>
+  <path d="M59 49h31M52 64h38M59 79h31" fill="none" stroke="#F4F1E9" stroke-width="5" stroke-linecap="round"/>
+  <path d="M92 29v12M92 87v12" fill="none" stroke="#6D91D8" stroke-width="5" stroke-linecap="round"/>
+</svg>
