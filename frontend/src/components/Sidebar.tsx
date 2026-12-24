@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { 
   Users, 
-  Briefcase, 
+  BriefcaseBusiness, 
   FileText, 
   MessageSquare, 
   LayoutDashboard,
@@ -17,7 +17,7 @@ import {
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
-  { name: 'Cases', href: '/dashboard/cases', icon: Briefcase },
+  { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Documents', href: '/dashboard/documents', icon: FileText },
   { name: 'Legal Chat', href: '/dashboard/chat', icon: MessageSquare },
 ];
@@ -36,7 +36,7 @@ export function Sidebar() {
           <li>
             <ul role="list" className="-mx-2 space-y-1">
               {navigation.map((item) => {
-                const isActive = pathname === item.href;
+                const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
                 return (
                   <li key={item.name}>
                     <Link
