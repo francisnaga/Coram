@@ -74,7 +74,7 @@ export default function CasesPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {casesLoading ? (
             <div className="col-span-full py-12 text-center text-muted-foreground">Loading cases...</div>
-        ) : filteredCases?.map((c: any) => (
+        ) : filteredCases?.map((c) => (
           <div key={c.id} className="glass-panel p-6 rounded-2xl border border-white/5 hover:border-white/10 transition-all group">
             <div className="flex justify-between items-start mb-4">
               <div className={`p-2 rounded-lg ${c.status === 'open' ? 'bg-blue-500/10 text-blue-400' : 'bg-slate-500/10 text-slate-400'}`}>
