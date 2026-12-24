@@ -210,3 +210,11 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Migrations 001–004 remain unexecuted. No staging database, tenant-isolation/RLS integration tests, backup/restore drill or production security assessment has been completed.
 - The exposed historical OpenAI and Supabase credentials still require account-owner revocation/rotation and provider-usage review. Removing the tracked environment file does not invalidate credentials or purge Git history.
 - Do not deploy this branch or enter privileged client information until credentials are rotated, staging migrations and RLS tests pass, private document storage is implemented, and recovery controls are verified.
+
+
+## Matter counter RLS hardening — 2026-12-24
+
+- PR #3 merged into `main` as `baa4bf98dfdfaff15cef0753dd2197fb0920c836`.
+- Enabled RLS on `matter_reference_counters`, explicitly revoked table privileges from `PUBLIC`, `anon` and `authenticated`, and extended migration 002 verification to require RLS on all six matter-management tables.
+- CI run #167 passed frontend lint, typecheck and production build, plus backend typecheck and tests: https://github.com/francisnaga/Legal-Ai-Assistant/actions/runs/51585797275.
+- This is static/CI validation only. It does not prove PostgreSQL migration execution or tenant isolation. Continue to require a disposable Supabase staging project and authenticated multi-user RLS tests.
