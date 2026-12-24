@@ -6,7 +6,9 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { 
   Users, 
-  BriefcaseBusiness, 
+  BriefcaseBusiness,
+  ClipboardList,
+  ListTodo, 
   FileText, 
   MessageSquare, 
   LayoutDashboard,
@@ -18,6 +20,8 @@ const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
+  { name: 'Work Queue', href: '/dashboard/work-queue', icon: ClipboardList },
+  { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
   { name: 'Documents', href: '/dashboard/documents', icon: FileText },
   { name: 'Legal Chat', href: '/dashboard/chat', icon: MessageSquare },
 ];
