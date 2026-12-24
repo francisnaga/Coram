@@ -13,6 +13,7 @@ Read these documents in order before implementing major schema or workflow chang
 | [Delivery Plan](./06-DELIVERY-PLAN.md) | Phases, dependencies and exit gates |
 | [Validation and Research Register](./07-VALIDATION-AND-RESEARCH-REGISTER.md) | Office assumptions and external research |
 | [Quality and Test Strategy](./08-QUALITY-AND-TEST-STRATEGY.md) | Test coverage and release blockers |
+| [Implementation Status](./09-IMPLEMENTATION-STATUS.md) | Delivered work, incomplete items and verification status |
 
 ## Current state
 
