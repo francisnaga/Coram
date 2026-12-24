@@ -68,7 +68,7 @@ export interface FirmCreateResponse {
   data: {
     id: string;
     name: string;
-    membership: FirmRecord['membership'];
+    membership: Pick<FirmRecord['membership'], 'role' | 'status'>;
   };
 }
 
@@ -97,10 +97,10 @@ export const mattersApi = {
   list: (filters?: { search?: string; status?: string }) =>
     api.get<MatterListResponse>('/matters', { params: filters }),
   types: () => api.get<MatterTypeListResponse>('/matters/types'),
-  get: (id: string) => api.get<MatterDetailResponse>(\`/matters/\${id}\`),
+  get: (id: string) => api.get<MatterDetailResponse>('/matters/' + id),
   create: (data: MatterInput) => api.post<{ data: { id: string } }>('/matters', data),
   update: (id: string, data: MatterUpdateInput) =>
-    api.patch<{ data: { id: string } }>(\`/matters/\${id}\`, data),
+    api.patch<{ data: { id: string } }>('/matters/' + id, data),
   addParty: (id: string, data: MatterPartyInput) =>
-    api.post<{ data: { id: string } }>(\`/matters/\${id}/parties\`, data),
+    api.post<{ data: { id: string } }>('/matters/' + id + '/parties', data),
 };
