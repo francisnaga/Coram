@@ -35,7 +35,7 @@ export const listDiaryEvents = async (req: Request, res: Response) => {
 
   let query = context.client
     .from('diary_events')
-    .select('id, event_type, title, description, starts_at, ends_at, all_day, timezone, location, source_type, source_reference, source_note, status, verification_status, assigned_to_membership_id, created_by_membership_id, matter_id, matters(id, reference, title)')
+    .select('id, event_type, title, description, starts_at, ends_at, all_day, timezone, location, source_type, source_reference, source_note, status, verification_status, assigned_to_membership_id, created_by_membership_id, matter_id, matters(id, reference, title, matter_assignments(membership_id, access_level, revoked_at))')
     .eq('firm_id', context.firmId)
     .order('starts_at', { ascending: true });
 
