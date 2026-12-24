@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 
 export default function DocumentsPage() {
   return (
