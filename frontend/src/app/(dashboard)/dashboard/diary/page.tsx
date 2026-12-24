@@ -35,6 +35,13 @@ const sourceLabels: Record<DiarySourceType, string> = {
   other: 'Other',
 };
 
+const verificationLabels = {
+  not_required: 'Verification not required',
+  unverified: 'Unverified date',
+  verified: 'Lawyer verified',
+  disputed: 'Date disputed',
+} as const;
+
 const statusLabels: Record<DiaryEventStatus, string> = {
   scheduled: 'Scheduled',
   completed: 'Completed',
@@ -343,7 +350,7 @@ export default function DiaryPage() {
                 canVerifyLegalDates &&
                 isLegalDate &&
                 item.status === 'scheduled' &&
-                item.verification_status === 'unverified' &&
+                ['unverified', 'disputed'].includes(item.verification_status) &&
                 (item.matter_id ? hasMatterWorkAccess : isPrincipal || isAssignedOrCreator)
               );
               return (
@@ -360,7 +367,7 @@ export default function DiaryPage() {
                         ) : item.verification_status === 'disputed' ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/5 px-2 py-0.5 text-[11px] font-medium text-destructive"><AlertTriangle className="h-3 w-3" /> Disputed</span>
                         ) : item.verification_status === 'not_required' ? (
-                          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{'Verification not required'}</span>
+                          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{verificationLabels[item.verification_status]}</span>
                         ) : null}
                       </div>
                       <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
@@ -388,7 +395,7 @@ export default function DiaryPage() {
 
                     <div className="flex shrink-0 flex-wrap gap-2">
                       {canVerify && (
-                        <Button size="sm" variant="outline" onClick={() => openAction(item, 'verify')}>Verify date</Button>
+                        <Button size="sm" variant="outline" onClick={() => openAction(item, 'verify')}>{item.verification_status === 'disputed' ? 'Resolve & verify' : 'Verify date'}</Button>
                       )}
                       {canVerify && (
                         <Button size="sm" variant="outline" onClick={() => openAction(item, 'dispute')}>Dispute</Button>
@@ -525,7 +532,7 @@ export default function DiaryPage() {
             <form onSubmit={submitAction} className="space-y-4 px-6 py-5">
               <div className="rounded-lg border border-border bg-muted/30 px-3 py-3 text-xs leading-5 text-muted-foreground">
                 {actionMode === 'verify'
-                  ? 'Confirm that you checked the source and that the recorded date is correct. Your account and the verification time will be recorded.'
+                  ? 'Confirm that you checked the source and that the recorded date is correct. For a disputed date, explain why the conflict has been resolved. Your account and the verification time will be recorded.'
                   : 'Record why the date is disputed. The event will no longer be displayed as verified.'}
               </div>
               <div className="space-y-2">
