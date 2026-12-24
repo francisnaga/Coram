@@ -3,7 +3,10 @@ import { createUserSupabaseClient, getBearerToken } from '../config/userSupabase
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const hasValidMatterId = (value: string | undefined) => Boolean(value && UUID_PATTERN.test(value));
+const getValidMatterId = (req: Request): string | null => {
+  const value = req.params.id;
+  return typeof value === 'string' && UUID_PATTERN.test(value) ? value : null;
+};
 
 type MatterContext = {
   firmId: string;
@@ -69,7 +72,8 @@ export const listMatters = async (req: Request, res: Response) => {
 };
 
 export const getMatter = async (req: Request, res: Response) => {
-  if (!hasValidMatterId(req.params.id)) return res.status(400).json({ error: 'Invalid matter identifier.' });
+  const matterId = getValidMatterId(req);
+  if (!matterId) return res.status(400).json({ error: 'Invalid matter identifier.' });
   const context = getMatterContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
@@ -77,7 +81,7 @@ export const getMatter = async (req: Request, res: Response) => {
     .from('matters')
     .select('id, firm_id, reference, title, status, priority, description, opened_at, closed_at, created_at, updated_at, lead_membership_id, matter_types(id, name, slug, description), matter_parties(id, party_name, party_type, relationship_role, is_primary, client_id, clients(id, name, contact_info)), matter_assignments(id, membership_id, assignment_role, access_level, assigned_at, revoked_at), matter_activity(id, action, summary, metadata, created_at)')
     .eq('firm_id', context.firmId)
-    .eq('id', req.params.id)
+    .eq('id', matterId)
     .maybeSingle();
 
   if (error) return sendDatabaseError(res, error);
@@ -115,7 +119,7 @@ export const updateMatter = async (req: Request, res: Response) => {
   const { title, matterTypeId, priority, status, description } = req.body;
   const { data, error } = await context.client.rpc('update_matter', {
     p_firm_id: context.firmId,
-    p_matter_id: req.params.id,
+    p_matter_id: matterId,
     p_title: title ?? null,
     p_description: description ?? null,
     p_matter_type_id: matterTypeId ?? null,
