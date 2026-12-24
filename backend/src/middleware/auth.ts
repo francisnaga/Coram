@@ -1,27 +1,23 @@
 import { type Request, type Response, type NextFunction } from 'express';
-import { supabase } from '../config/supabase';
+import { createUserSupabaseClient, getBearerToken } from '../config/userSupabase';
 
 export const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-      return res.status(401).json({ error: 'No authorization header' });
-    }
-
-    const token = authHeader.split(' ')[1];
+    const token = getBearerToken(req.headers.authorization);
     if (!token) {
-      return res.status(401).json({ error: 'No token provided' });
+      return res.status(401).json({ error: 'A valid Bearer token is required' });
     }
 
-    const { data: { user }, error } = await supabase.auth.getUser(token);
+    const client = createUserSupabaseClient(token);
+    const { data: { user }, error } = await client.auth.getUser(token);
 
     if (error || !user) {
-      return res.status(401).json({ error: 'Invalid token' });
+      return res.status(401).json({ error: 'Invalid or expired session' });
     }
 
     req.auth = { userId: user.id };
     next();
-  } catch (error) {
+  } catch {
     res.status(401).json({ error: 'Authentication failed' });
   }
 };
