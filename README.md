@@ -63,26 +63,41 @@ The selected Supabase project also hosts other applications. Its existing `publi
 
 ### Requirements
 
-- Node.js (use the version supported by the repository's package files)
+- Node.js 20 or newer
 - npm
 - A Supabase project configured for the Chambers schema
 
-### Install
+### Install dependencies
+
+From the repository root:
 
 ```bash
-git clone https://github.com/francisnaga/Legal-Ai-Assistant.git
-cd Legal-Ai-Assistant
-
 cd frontend
-npm install
+npm ci
 
 cd ../backend
-npm install
+npm ci
 ```
 
-Configure each service using its own environment file. Start the frontend and backend using the scripts defined in their respective `package.json` files.
+### Run locally
 
-Do not commit environment files or place server secrets in browser-exposed variables.
+Open two terminals from the repository root.
+
+Terminal 1 — frontend:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Terminal 2 — API:
+
+```bash
+cd backend
+npm run dev
+```
+
+Configure each service using its own environment file. Use the variable names documented in [the Vercel deployment guide](docs/14-VERCEL-DEPLOYMENT.md). Never commit environment files or place server secrets in browser-exposed variables.
 
 ## Database and deployment
 
