@@ -5,17 +5,17 @@ BEGIN;
 
 DO $preflight$
 BEGIN
-  IF to_regclass('public.firms') IS NULL
-     OR to_regclass('public.firm_memberships') IS NULL
-     OR to_regclass('public.matters') IS NULL THEN
+  IF to_regclass('chambers.firms') IS NULL
+     OR to_regclass('chambers.firm_memberships') IS NULL
+     OR to_regclass('chambers.matters') IS NULL THEN
     RAISE EXCEPTION 'Apply migrations 001 and 002 before 004_court_diary.sql.';
   END IF;
 END;
 $preflight$;
 
-CREATE TABLE public.diary_events (
+CREATE TABLE chambers.diary_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   matter_id uuid,
   event_type text NOT NULL CHECK (event_type IN ('hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up', 'other')),
   title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 3 AND 180),
@@ -39,10 +39,10 @@ CREATE TABLE public.diary_events (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (id, firm_id),
-  FOREIGN KEY (matter_id, firm_id) REFERENCES public.matters(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (verified_by_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (matter_id, firm_id) REFERENCES chambers.matters(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (verified_by_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
   CHECK (ends_at IS NULL OR ends_at >= starts_at),
   CHECK (
     (event_type IN ('hearing', 'filing_deadline') AND verification_status IN ('unverified', 'verified', 'disputed'))
@@ -57,9 +57,9 @@ CREATE TABLE public.diary_events (
   CHECK (verification_status <> 'disputed' OR char_length(btrim(coalesce(verification_note, ''))) >= 3)
 );
 
-CREATE TABLE public.diary_event_activity (
+CREATE TABLE chambers.diary_event_activity (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   event_id uuid NOT NULL,
   actor_membership_id uuid,
   actor_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -67,35 +67,35 @@ CREATE TABLE public.diary_event_activity (
   summary text NOT NULL CHECK (char_length(btrim(summary)) BETWEEN 2 AND 240),
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (event_id, firm_id) REFERENCES public.diary_events(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT
+  FOREIGN KEY (event_id, firm_id) REFERENCES chambers.diary_events(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX diary_events_firm_starts_idx
-  ON public.diary_events (firm_id, starts_at);
+  ON chambers.diary_events (firm_id, starts_at);
 CREATE INDEX diary_events_firm_type_status_idx
-  ON public.diary_events (firm_id, event_type, status);
+  ON chambers.diary_events (firm_id, event_type, status);
 CREATE INDEX diary_events_firm_verification_idx
-  ON public.diary_events (firm_id, verification_status, starts_at);
+  ON chambers.diary_events (firm_id, verification_status, starts_at);
 CREATE INDEX diary_events_firm_matter_idx
-  ON public.diary_events (firm_id, matter_id, starts_at);
+  ON chambers.diary_events (firm_id, matter_id, starts_at);
 CREATE INDEX diary_events_firm_assignee_idx
-  ON public.diary_events (firm_id, assigned_to_membership_id, starts_at);
+  ON chambers.diary_events (firm_id, assigned_to_membership_id, starts_at);
 CREATE INDEX diary_event_activity_event_created_idx
-  ON public.diary_event_activity (firm_id, event_id, created_at DESC);
+  ON chambers.diary_event_activity (firm_id, event_id, created_at DESC);
 
-CREATE OR REPLACE FUNCTION public.has_diary_event_access(p_event_id uuid)
+CREATE OR REPLACE FUNCTION chambers.has_diary_event_access(p_event_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.diary_events de
-    JOIN public.firm_memberships fm
+    FROM chambers.diary_events de
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = de.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -110,23 +110,23 @@ AS $function$
             OR de.assigned_to_membership_id = fm.id
           )
         )
-        OR (de.matter_id IS NOT NULL AND public.has_matter_access(de.matter_id, 'read'))
+        OR (de.matter_id IS NOT NULL AND chambers.has_matter_access(de.matter_id, 'read'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.can_update_diary_event(p_event_id uuid)
+CREATE OR REPLACE FUNCTION chambers.can_update_diary_event(p_event_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.diary_events de
-    JOIN public.firm_memberships fm
+    FROM chambers.diary_events de
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = de.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -141,12 +141,12 @@ AS $function$
             OR de.assigned_to_membership_id = fm.id
           )
         )
-        OR (de.matter_id IS NOT NULL AND public.has_matter_access(de.matter_id, 'work'))
+        OR (de.matter_id IS NOT NULL AND chambers.has_matter_access(de.matter_id, 'work'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.set_diary_event_updated_at()
+CREATE OR REPLACE FUNCTION chambers.set_diary_event_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $function$
@@ -157,10 +157,10 @@ END;
 $function$;
 
 CREATE TRIGGER diary_events_set_updated_at
-  BEFORE UPDATE ON public.diary_events
-  FOR EACH ROW EXECUTE FUNCTION public.set_diary_event_updated_at();
+  BEFORE UPDATE ON chambers.diary_events
+  FOR EACH ROW EXECUTE FUNCTION chambers.set_diary_event_updated_at();
 
-CREATE OR REPLACE FUNCTION public.create_diary_event(
+CREATE OR REPLACE FUNCTION chambers.create_diary_event(
   p_firm_id uuid,
   p_event_type text,
   p_title text,
@@ -179,7 +179,7 @@ CREATE OR REPLACE FUNCTION public.create_diary_event(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
@@ -194,7 +194,7 @@ DECLARE
   v_event_id uuid;
 BEGIN
   SELECT id, role INTO v_creator_membership_id, v_creator_role
-  FROM public.firm_memberships
+  FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_user_id IS NULL OR v_creator_membership_id IS NULL THEN
     RAISE EXCEPTION 'An active firm membership is required' USING ERRCODE = '42501';
@@ -222,18 +222,18 @@ BEGIN
   ELSE
     v_verification_status := 'not_required';
   END IF;
-  IF p_matter_id IS NOT NULL AND NOT public.has_matter_access(p_matter_id, 'work') THEN
+  IF p_matter_id IS NOT NULL AND NOT chambers.has_matter_access(p_matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to the selected matter' USING ERRCODE = '42501';
   END IF;
 
-  SELECT timezone INTO v_firm_timezone FROM public.firms WHERE id = p_firm_id;
+  SELECT timezone INTO v_firm_timezone FROM chambers.firms WHERE id = p_firm_id;
   v_timezone := coalesce(nullif(btrim(p_timezone), ''), v_firm_timezone, 'Africa/Lagos');
   IF NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_timezone) THEN
     RAISE EXCEPTION 'Invalid event timezone' USING ERRCODE = '22023';
   END IF;
 
   v_assignee_id := coalesce(p_assigned_to_membership_id, v_creator_membership_id);
-  SELECT role INTO v_assignee_role FROM public.firm_memberships
+  SELECT role INTO v_assignee_role FROM chambers.firm_memberships
   WHERE id = v_assignee_id AND firm_id = p_firm_id AND status = 'active';
   IF v_assignee_role IS NULL THEN
     RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
@@ -242,14 +242,14 @@ BEGIN
     RAISE EXCEPTION 'Only a principal or administrator can assign an unlinked diary event to another member' USING ERRCODE = '42501';
   END IF;
   IF p_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-    SELECT 1 FROM public.matter_assignments ma
+    SELECT 1 FROM chambers.matter_assignments ma
     WHERE ma.matter_id = p_matter_id AND ma.firm_id = p_firm_id
       AND ma.membership_id = v_assignee_id AND ma.revoked_at IS NULL
   ) THEN
     RAISE EXCEPTION 'Assignee must have active access to the linked matter' USING ERRCODE = '42501';
   END IF;
 
-  INSERT INTO public.diary_events (
+  INSERT INTO chambers.diary_events (
     firm_id, matter_id, event_type, title, description, starts_at, ends_at, all_day, timezone, location,
     source_type, source_reference, source_note, status, verification_status,
     assigned_to_membership_id, created_by_membership_id, created_by
@@ -261,7 +261,7 @@ BEGIN
     'scheduled', v_verification_status, v_assignee_id, v_creator_membership_id, v_user_id
   ) RETURNING id INTO v_event_id;
 
-  INSERT INTO public.diary_event_activity (
+  INSERT INTO chambers.diary_event_activity (
     firm_id, event_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, v_event_id, v_creator_membership_id, v_user_id, 'diary_event.created',
@@ -271,7 +271,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.update_diary_event(
+CREATE OR REPLACE FUNCTION chambers.update_diary_event(
   p_firm_id uuid,
   p_event_id uuid,
   p_status text DEFAULT NULL,
@@ -287,24 +287,24 @@ CREATE OR REPLACE FUNCTION public.update_diary_event(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
   v_user_id uuid := auth.uid();
   v_actor_membership_id uuid;
-  v_event public.diary_events%ROWTYPE;
+  v_event chambers.diary_events%ROWTYPE;
   v_new_start timestamptz;
   v_new_end timestamptz;
   v_new_verification text;
   v_reset_verification boolean := false;
 BEGIN
-  SELECT id INTO v_actor_membership_id FROM public.firm_memberships
+  SELECT id INTO v_actor_membership_id FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
-  IF v_actor_membership_id IS NULL OR NOT public.can_update_diary_event(p_event_id) THEN
+  IF v_actor_membership_id IS NULL OR NOT chambers.can_update_diary_event(p_event_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this diary event' USING ERRCODE = '42501';
   END IF;
-  SELECT * INTO v_event FROM public.diary_events
+  SELECT * INTO v_event FROM chambers.diary_events
   WHERE id = p_event_id AND firm_id = p_firm_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Diary event not found' USING ERRCODE = 'P0002';
@@ -334,7 +334,7 @@ BEGIN
   );
   v_new_verification := CASE WHEN v_reset_verification THEN 'unverified' ELSE v_event.verification_status END;
 
-  UPDATE public.diary_events SET
+  UPDATE chambers.diary_events SET
     title = coalesce(nullif(btrim(p_title), ''), title),
     description = CASE WHEN p_description IS NULL THEN description ELSE nullif(btrim(p_description), '') END,
     starts_at = v_new_start,
@@ -350,7 +350,7 @@ BEGIN
     verification_note = CASE WHEN v_reset_verification THEN NULL ELSE verification_note END
   WHERE id = p_event_id AND firm_id = p_firm_id;
 
-  INSERT INTO public.diary_event_activity (
+  INSERT INTO chambers.diary_event_activity (
     firm_id, event_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, p_event_id, v_actor_membership_id, v_user_id, 'diary_event.updated',
@@ -377,7 +377,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.verify_diary_event(
+CREATE OR REPLACE FUNCTION chambers.verify_diary_event(
   p_firm_id uuid,
   p_event_id uuid,
   p_verification_note text
@@ -385,21 +385,21 @@ CREATE OR REPLACE FUNCTION public.verify_diary_event(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
   v_user_id uuid := auth.uid();
   v_membership_id uuid;
   v_role text;
-  v_event public.diary_events%ROWTYPE;
+  v_event chambers.diary_events%ROWTYPE;
 BEGIN
-  SELECT id, role INTO v_membership_id, v_role FROM public.firm_memberships
+  SELECT id, role INTO v_membership_id, v_role FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_membership_id IS NULL OR v_role NOT IN ('principal', 'lawyer') THEN
     RAISE EXCEPTION 'Only a principal or lawyer can verify a legal date' USING ERRCODE = '42501';
   END IF;
-  SELECT * INTO v_event FROM public.diary_events
+  SELECT * INTO v_event FROM chambers.diary_events
   WHERE id = p_event_id AND firm_id = p_firm_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Diary event not found' USING ERRCODE = 'P0002';
@@ -413,7 +413,7 @@ BEGIN
   IF char_length(btrim(coalesce(v_event.source_note, ''))) < 3 THEN
     RAISE EXCEPTION 'A source note is required before verification' USING ERRCODE = '22023';
   END IF;
-  IF v_event.matter_id IS NOT NULL AND NOT public.has_matter_access(v_event.matter_id, 'work') THEN
+  IF v_event.matter_id IS NOT NULL AND NOT chambers.has_matter_access(v_event.matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to this matter' USING ERRCODE = '42501';
   END IF;
   IF v_event.matter_id IS NULL AND v_role <> 'principal' AND v_event.created_by_membership_id <> v_membership_id AND v_event.assigned_to_membership_id <> v_membership_id THEN
@@ -423,14 +423,14 @@ BEGIN
     RAISE EXCEPTION 'A verification note is required' USING ERRCODE = '22023';
   END IF;
 
-  UPDATE public.diary_events SET
+  UPDATE chambers.diary_events SET
     verification_status = 'verified',
     verified_by_membership_id = v_membership_id,
     verified_at = now(),
     verification_note = btrim(p_verification_note)
   WHERE id = p_event_id AND firm_id = p_firm_id;
 
-  INSERT INTO public.diary_event_activity (
+  INSERT INTO chambers.diary_event_activity (
     firm_id, event_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, p_event_id, v_membership_id, v_user_id, 'diary_event.verified',
@@ -440,7 +440,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.dispute_diary_event(
+CREATE OR REPLACE FUNCTION chambers.dispute_diary_event(
   p_firm_id uuid,
   p_event_id uuid,
   p_dispute_note text
@@ -448,21 +448,21 @@ CREATE OR REPLACE FUNCTION public.dispute_diary_event(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
   v_user_id uuid := auth.uid();
   v_membership_id uuid;
   v_role text;
-  v_event public.diary_events%ROWTYPE;
+  v_event chambers.diary_events%ROWTYPE;
 BEGIN
-  SELECT id, role INTO v_membership_id, v_role FROM public.firm_memberships
+  SELECT id, role INTO v_membership_id, v_role FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_membership_id IS NULL OR v_role NOT IN ('principal', 'lawyer') THEN
     RAISE EXCEPTION 'Only a principal or lawyer can dispute a legal date' USING ERRCODE = '42501';
   END IF;
-  SELECT * INTO v_event FROM public.diary_events
+  SELECT * INTO v_event FROM chambers.diary_events
   WHERE id = p_event_id AND firm_id = p_firm_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Diary event not found' USING ERRCODE = 'P0002';
@@ -473,7 +473,7 @@ BEGIN
   IF v_event.status <> 'scheduled' THEN
     RAISE EXCEPTION 'Only scheduled diary events can be disputed' USING ERRCODE = '22023';
   END IF;
-  IF v_event.matter_id IS NOT NULL AND NOT public.has_matter_access(v_event.matter_id, 'work') THEN
+  IF v_event.matter_id IS NOT NULL AND NOT chambers.has_matter_access(v_event.matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to this matter' USING ERRCODE = '42501';
   END IF;
   IF v_event.matter_id IS NULL AND v_role <> 'principal' AND v_event.created_by_membership_id <> v_membership_id AND v_event.assigned_to_membership_id <> v_membership_id THEN
@@ -483,14 +483,14 @@ BEGIN
     RAISE EXCEPTION 'A dispute note is required' USING ERRCODE = '22023';
   END IF;
 
-  UPDATE public.diary_events SET
+  UPDATE chambers.diary_events SET
     verification_status = 'disputed',
     verified_by_membership_id = NULL,
     verified_at = NULL,
     verification_note = btrim(p_dispute_note)
   WHERE id = p_event_id AND firm_id = p_firm_id;
 
-  INSERT INTO public.diary_event_activity (
+  INSERT INTO chambers.diary_event_activity (
     firm_id, event_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, p_event_id, v_membership_id, v_user_id, 'diary_event.disputed',
@@ -500,36 +500,36 @@ BEGIN
 END;
 $function$;
 
-ALTER TABLE public.diary_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.diary_event_activity ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.diary_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.diary_event_activity ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS diary_events_select_accessible ON public.diary_events;
-CREATE POLICY diary_events_select_accessible ON public.diary_events
-  FOR SELECT TO authenticated USING (public.has_diary_event_access(id));
-DROP POLICY IF EXISTS diary_event_activity_select_accessible ON public.diary_event_activity;
-CREATE POLICY diary_event_activity_select_accessible ON public.diary_event_activity
-  FOR SELECT TO authenticated USING (public.has_diary_event_access(event_id));
+DROP POLICY IF EXISTS diary_events_select_accessible ON chambers.diary_events;
+CREATE POLICY diary_events_select_accessible ON chambers.diary_events
+  FOR SELECT TO authenticated USING (chambers.has_diary_event_access(id));
+DROP POLICY IF EXISTS diary_event_activity_select_accessible ON chambers.diary_event_activity;
+CREATE POLICY diary_event_activity_select_accessible ON chambers.diary_event_activity
+  FOR SELECT TO authenticated USING (chambers.has_diary_event_access(event_id));
 
-REVOKE ALL ON public.diary_events FROM anon, authenticated;
-REVOKE ALL ON public.diary_event_activity FROM anon, authenticated;
-GRANT SELECT ON public.diary_events TO authenticated;
-GRANT SELECT ON public.diary_event_activity TO authenticated;
+REVOKE ALL ON chambers.diary_events FROM anon, authenticated;
+REVOKE ALL ON chambers.diary_event_activity FROM anon, authenticated;
+GRANT SELECT ON chambers.diary_events TO authenticated;
+GRANT SELECT ON chambers.diary_event_activity TO authenticated;
 
-REVOKE ALL ON FUNCTION public.has_diary_event_access(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.can_update_diary_event(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.create_diary_event(uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text, text, text, uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.update_diary_event(uuid, uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.verify_diary_event(uuid, uuid, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.dispute_diary_event(uuid, uuid, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.has_diary_event_access(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.can_update_diary_event(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_diary_event(uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text, text, text, uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.update_diary_event(uuid, uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.verify_diary_event(uuid, uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.dispute_diary_event(uuid, uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION chambers.has_diary_event_access(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.can_update_diary_event(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.create_diary_event(uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text, text, text, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.update_diary_event(uuid, uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.verify_diary_event(uuid, uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.dispute_diary_event(uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION chambers.has_diary_event_access(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.can_update_diary_event(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.create_diary_event(uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text, text, text, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.update_diary_event(uuid, uuid, text, text, text, timestamptz, timestamptz, boolean, text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.verify_diary_event(uuid, uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.dispute_diary_event(uuid, uuid, text) TO authenticated;
 
 
 -- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
-REVOKE ALL ON FUNCTION public.set_diary_event_updated_at() FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.set_diary_event_updated_at() FROM PUBLIC;
 
 COMMIT;
