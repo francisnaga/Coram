@@ -128,9 +128,14 @@ AS $function$
     WHERE wi.id = p_work_item_id
       AND (
         fm.role = 'principal'
-        OR (wi.matter_id IS NULL AND fm.role = 'administrator')
-        OR wi.created_by_membership_id = fm.id
-        OR wi.assigned_to_membership_id = fm.id
+        OR (
+          wi.matter_id IS NULL
+          AND (
+            fm.role = 'administrator'
+            OR wi.created_by_membership_id = fm.id
+            OR wi.assigned_to_membership_id = fm.id
+          )
+        )
         OR (wi.matter_id IS NOT NULL AND public.has_matter_access(wi.matter_id, 'read'))
       )
   );
@@ -154,10 +159,15 @@ AS $function$
     WHERE wi.id = p_work_item_id
       AND (
         fm.role = 'principal'
-        OR (wi.matter_id IS NULL AND fm.role = 'administrator')
-        OR wi.created_by_membership_id = fm.id
-        OR wi.assigned_to_membership_id = fm.id
-        OR (wi.matter_id IS NOT NULL AND public.has_matter_access(wi.matter_id, 'manage'))
+        OR (
+          wi.matter_id IS NULL
+          AND (
+            fm.role = 'administrator'
+            OR wi.created_by_membership_id = fm.id
+            OR wi.assigned_to_membership_id = fm.id
+          )
+        )
+        OR (wi.matter_id IS NOT NULL AND public.has_matter_access(wi.matter_id, 'work'))
       )
   );
 $function$;
@@ -180,9 +190,14 @@ AS $function$
     WHERE t.id = p_task_id
       AND (
         fm.role = 'principal'
-        OR (t.matter_id IS NULL AND fm.role = 'administrator')
-        OR t.created_by_membership_id = fm.id
-        OR t.assigned_to_membership_id = fm.id
+        OR (
+          t.matter_id IS NULL
+          AND (
+            fm.role = 'administrator'
+            OR t.created_by_membership_id = fm.id
+            OR t.assigned_to_membership_id = fm.id
+          )
+        )
         OR (t.matter_id IS NOT NULL AND public.has_matter_access(t.matter_id, 'read'))
       )
   );
@@ -206,10 +221,15 @@ AS $function$
     WHERE t.id = p_task_id
       AND (
         fm.role = 'principal'
-        OR (t.matter_id IS NULL AND fm.role = 'administrator')
-        OR t.created_by_membership_id = fm.id
-        OR t.assigned_to_membership_id = fm.id
-        OR (t.matter_id IS NOT NULL AND public.has_matter_access(t.matter_id, 'manage'))
+        OR (
+          t.matter_id IS NULL
+          AND (
+            fm.role = 'administrator'
+            OR t.created_by_membership_id = fm.id
+            OR t.assigned_to_membership_id = fm.id
+          )
+        )
+        OR (t.matter_id IS NOT NULL AND public.has_matter_access(t.matter_id, 'work'))
       )
   );
 $function$;
