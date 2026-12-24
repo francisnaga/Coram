@@ -45,7 +45,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {cases?.data?.slice(0, 5).map((c: any) => (
+              {cases?.data?.slice(0, 5).map((c) => (
                 <div key={c.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
                   <div>
                     <p className="font-medium text-white">{c.title}</p>
