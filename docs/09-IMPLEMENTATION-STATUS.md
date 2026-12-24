@@ -172,3 +172,25 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Current test additions cover request schemas, not database access policies.
 - No reminder/notification jobs or diary are included in this slice.
 - Task assignee UI is intentionally self-assignment by default; team assignment management will need the separate member/assignment interface.
+## Court Diary slice — implementation in progress
+
+### Added
+- `backend/migrations/004_court_diary.sql`: firm/matter-linked diary events and append-only diary activity.
+- Hearing and filing-deadline events must have a matter and a source note and start unverified.
+- Verification and dispute RPCs require an active principal/lawyer; matter-linked dates additionally require work access to the matter.
+- Changing a verified or disputed start/end, all-day setting or source note/reference resets verification to unverified. The activity metadata records old/new values.
+- Event cancellation/completion preserves the record; only scheduled events can be newly verified or disputed.
+- Diary API: list, detail, create, update, verify and dispute, all behind authentication and active firm context.
+- Agenda-first `/dashboard/diary` interface with type/status/verification filters, source information, warning states, date verification and dispute notes.
+- Diary controls now read matter assignment access from the API so UI actions match the backend's work-access policy.
+- Schema tests added for legal-date source requirements, time ordering and verification/dispute notes.
+
+### Explicitly excluded
+- Statutory deadline calculation, court portal ingestion, calendar sync, reminders and automatic escalations.
+- Source document upload/linking until private durable storage and access-controlled downloads are ready.
+
+### Release gates
+- Migration 004 is not executed. Run migrations 001–004 only in a disposable staging Supabase project.
+- Run `004_court_diary_verify.sql` and test principal/lawyer/clerk/admin, cross-firm and matter-assignment access.
+- Confirm a date change resets verification and records old/new source and date values.
+- The latest CI run for diary changes must finish green before the slice is marked build-verified.
