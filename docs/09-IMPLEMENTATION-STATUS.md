@@ -74,3 +74,37 @@
 ## Operational warning
 
 The public Git history contained apparent Supabase elevated and OpenAI credentials. Removing the environment file from the current branch does not revoke them or erase Git history. The account owner must rotate/revoke them and review usage before relying on the project.
+## Latest implementation slice
+
+### Tenant setup and authentication
+- Added the firm workspace API using request-scoped Supabase clients carrying the authenticated user's JWT.
+- Added `GET /api/firms`, `POST /api/firms`, the workspace-creation RPC and active membership guard.
+- Added the additive firm/membership migration and read-only verification queries.
+- Added a `FirmRecord` contract and API helpers. The browser stores an active firm ID, but no firm switcher is exposed until business APIs enforce firm scope.
+
+### Existing API safety
+- Authentication for the updated API middleware now validates with the user-scoped client rather than the global elevated client.
+- Legacy client and case read/write controllers now use request-scoped user JWT clients so existing RLS applies.
+- Case creation verifies the linked client belongs to the authenticated user's legacy records.
+- Legacy client and case hard-delete controllers now return HTTP 409. The frontend no longer shows hard-delete actions because the prior schema could cascade into related legal records.
+- These legacy routes remain user-scoped, not yet firm-scoped; they are not the multi-user firm implementation.
+
+### Frontend quality
+- Added shared API record/input types and typed API helpers.
+- Removed lint errors from the dashboard, client, case, chat, auth, header, upload and document views found during CI.
+- Disabled direct document URL links in the old document page and added a warning until private storage and download authorisation exist.
+- Removed misleading placeholder counts for documents and AI responses.
+
+### CI and tests
+- Added backend unit tests for Bearer-token parsing and added `npm test` to CI.
+- The first backend typecheck failure caused by Express type augmentation was fixed; a subsequent CI run reported backend typecheck success.
+- Frontend lint was reduced from 21 errors to 2 errors in the previous run, and those last two `any` annotations were removed.
+- A new CI run is in progress for the latest commits. Do not treat lint/typecheck/build as passing until that run finishes successfully.
+
+## Remaining first-slice blockers
+- Confirm current CI run passes frontend lint, frontend typecheck, backend typecheck, backend tests and Next.js build.
+- Review and test `001_firm_foundation.sql` in a disposable Supabase staging project; no live migration has been executed.
+- Add integration tests with at least two users and two firms before shared access is enabled.
+- Implement matter-level access and capabilities before changing old clients/cases APIs to firm-wide access.
+- Replace the old upload pipeline with private durable storage and authorised downloads before handling real client files.
+- Complete the full repository security and dependency audit; `npm ci` reported dependency advisories which still need triage.
