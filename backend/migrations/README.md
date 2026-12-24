@@ -119,3 +119,27 @@ These checks are not executed yet. Do not apply this migration to production unt
 7. Confirm task completion timestamps are set and cleared on reopen.
 
 These checks are not executed yet. Do not apply this migration to production until staging tests and review are complete.
+## 004 — Court Diary
+
+`004_court_diary.sql` requires migrations 001–003. It adds:
+- Firm/matter-linked diary events for hearings, filing deadlines, appointments, meetings, follow-ups and other events.
+- Source type, source reference and source note fields.
+- Event status separate from legal-date verification status.
+- Hearing and filing-deadline events must be matter-linked, have a source note and start unverified.
+- Principal/lawyer-only verification and dispute RPCs, with verifier identity, timestamp and note.
+- Verified/disputed date or source changes reset verification to unverified and write before/after activity metadata.
+- Matter-inherited access for linked events and creator/assignee/administrator access for unlinked events.
+- Append-only event activity records and no normal hard-delete permissions.
+
+### Staging checks
+
+1. Apply 001–004 in a disposable Supabase project.
+2. Run `004_court_diary_verify.sql`.
+3. Test principal, lawyer, clerk and administrator access across two firms.
+4. Confirm a clerk can record but cannot verify a hearing date.
+5. Confirm a lawyer without matter work access cannot verify a linked hearing.
+6. Verify a hearing, change its date, and confirm it returns to unverified with both values in activity.
+7. Dispute a date and confirm it is not rendered as verified.
+8. Confirm cancelled events remain visible in history and cannot be newly verified.
+
+Reminder delivery, statutory deadline calculation and court portal integration are intentionally not part of migration 004. These checks are not executed yet; do not apply this migration to production before staging review.
