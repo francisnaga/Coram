@@ -116,7 +116,7 @@ export default function WorkspacePage() {
                 Create your firm workspace
               </h1>
               <p className="max-w-lg text-sm leading-6 text-muted-foreground">
-                This workspace will hold your firm's clients, matters, staff activity and office records.
+                This workspace will hold your firm&apos;s clients, matters, staff activity and office records.
                 You will be its principal administrator.
               </p>
             </div>
@@ -155,7 +155,7 @@ export default function WorkspacePage() {
 
             <div className="flex items-start gap-3 text-xs leading-5 text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <p>Workspace membership is verified by the server. Creating a workspace does not automatically grant access to another firm's records.</p>
+              <p>Workspace membership is verified by the server. Creating a workspace does not automatically grant access to another firm&apos;s records.</p>
             </div>
           </div>
         )}
