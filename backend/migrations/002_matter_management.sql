@@ -602,7 +602,8 @@ REVOKE INSERT, DELETE ON public.matters FROM anon, authenticated;
 GRANT SELECT ON public.matter_assignments TO authenticated;
 GRANT SELECT ON public.matter_parties TO authenticated;
 GRANT SELECT ON public.matter_activity TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON public.clients TO authenticated;
+GRANT SELECT, INSERT ON public.clients TO authenticated;
+GRANT UPDATE (name, contact_info) ON public.clients TO authenticated;
 REVOKE DELETE ON public.clients FROM anon, authenticated;
 
 REVOKE ALL ON FUNCTION public.seed_default_matter_types(uuid) FROM PUBLIC;
