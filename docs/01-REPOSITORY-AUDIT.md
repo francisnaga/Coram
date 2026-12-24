@@ -116,3 +116,68 @@ The upload path generates an embedding for each chunk through the OpenAI service
 ## 6. Audit completion gate
 
 Before the first production migration, complete a tree-wide review of all SQL, routes, controllers, middleware, frontend pages, environment-variable references and storage configuration. Record the current branch commit and run the existing build/type checks in a local checkout.
+
+## 7. Newly confirmed findings from expanded inspection
+
+### R-07 — Actual credentials are committed in a public repository
+
+Files: root .gitignore, backend/.env.
+
+The repository is public. The root .gitignore only ignored node_modules and config.bat, and a tracked backend environment file contains an apparent Supabase elevated API credential and OpenAI API key.
+
+**Risk:** unauthorised access, data exposure, API abuse and unexpected charges.
+
+**Action taken:** draft security PR #1 removes the tracked file from the current branch and expands root ignore rules. This does not erase Git history or revoke the credentials.
+
+**Required before real deployment:** revoke/rotate the exposed OpenAI key; migrate the Supabase server credential to a new secret key and disable the exposed legacy key after the replacement is deployed; inspect provider usage; consider history cleanup after invalidation. Do not paste replacement keys into chat or Git.
+
+### R-08 — Upload type validation trusts client-supplied MIME metadata
+
+File: backend/src/middleware/upload.ts.
+
+Multer checks the browser-supplied file.mimetype against an allowlist and imposes a 10 MB limit. This is useful filtering but does not prove the file content matches the declared type.
+
+**Action:** add content/signature verification and safe parsing controls before production file handling.
+
+### R-09 — CORS is not restricted to known application origins
+
+File: backend/src/index.ts.
+
+The Express service calls app.use(cors()) without an explicit origin policy.
+
+**Action:** define environment-specific allowed origins and test preflight/credential behaviour. CORS is not an authorisation boundary; API authentication and resource permissions remain mandatory.
+
+### R-10 — Current delete paths can cascade through legal records
+
+Files: backend/schema.sql, backend/schema.v2.sql, client/case controllers and frontend client/case screens.
+
+The inspected foreign keys use cascading deletion from clients to cases and from cases/documents to downstream chunks/messages. The current API exposes hard-delete endpoints and the UI presents delete actions.
+
+**Risk:** a mistaken client or case deletion may remove a connected set of records, including uploaded document metadata and extracted content.
+
+**Action:** the new product should use archive/deactivate workflows for ordinary staff. Any exceptional purge must be a separately authorised, audited, retention-aware operation with safeguards and backups. Existing delete endpoints must not be reused without review.
+
+### R-11 — Chat request validation does not express the controller contract
+
+Files: backend/src/schemas/chatSchema.ts, backend/src/controllers/chatController.ts.
+
+The schema defines message and optional sessionId, while the controller requires caseId. The route applies the schema before the controller.
+
+**Risk:** the validator does not enforce the required case association or match the actual request contract.
+
+**Action:** replace this with a single typed request schema and contract tests before extending chat functionality.
+
+### R-12 — Upload failure handling needs an integrity review
+
+File: backend/src/controllers/uploadController.ts.
+
+The current handler inserts a document record, then generates embeddings and inserts chunks. Failure partway through can leave partial database state; cleanup occurs only on the success path.
+
+**Action:** implement durable upload state transitions, compensation/cleanup, retries and idempotency as part of the document-storage redesign.
+
+## 8. Security remediation status
+
+- Security PR #1: open, draft; removes the committed backend environment file from the current tree and expands root ignore rules.
+- Credential rotation: not performed by this repository change; account owner action is required.
+- Git history rewrite: not performed.
+- Application runtime changes: not performed.
