@@ -37,7 +37,9 @@ export const listWorkItems = async (req: Request, res: Response) => {
     .order('received_at', { ascending: false });
 
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  if (status && ['new', 'in_review', 'waiting', 'triaged', 'dismissed'].includes(status)) {
+  if (status === 'active') {
+    query = query.in('status', ['new', 'in_review', 'waiting']);
+  } else if (status && ['new', 'in_review', 'waiting', 'triaged', 'dismissed'].includes(status)) {
     query = query.eq('status', status);
   }
 
