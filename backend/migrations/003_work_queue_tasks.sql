@@ -5,17 +5,17 @@ BEGIN;
 
 DO $preflight$
 BEGIN
-  IF to_regclass('public.firms') IS NULL
-     OR to_regclass('public.firm_memberships') IS NULL
-     OR to_regclass('public.matters') IS NULL THEN
+  IF to_regclass('chambers.firms') IS NULL
+     OR to_regclass('chambers.firm_memberships') IS NULL
+     OR to_regclass('chambers.matters') IS NULL THEN
     RAISE EXCEPTION 'Apply migrations 001 and 002 before 003_work_queue_tasks.sql.';
   END IF;
 END;
 $preflight$;
 
-CREATE TABLE public.work_items (
+CREATE TABLE chambers.work_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   matter_id uuid,
   source_type text NOT NULL CHECK (source_type IN ('new_client_request', 'court_notice', 'client_instruction', 'incoming_document', 'email', 'approval_request', 'other')),
   title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 3 AND 180),
@@ -32,15 +32,15 @@ CREATE TABLE public.work_items (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (id, firm_id),
-  FOREIGN KEY (matter_id, firm_id) REFERENCES public.matters(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (triaged_by_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT
+  FOREIGN KEY (matter_id, firm_id) REFERENCES chambers.matters(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (triaged_by_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT
 );
 
-CREATE TABLE public.tasks (
+CREATE TABLE chambers.tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   matter_id uuid,
   source_work_item_id uuid,
   title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 3 AND 180),
@@ -56,30 +56,30 @@ CREATE TABLE public.tasks (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (id, firm_id),
-  FOREIGN KEY (matter_id, firm_id) REFERENCES public.matters(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (source_work_item_id, firm_id) REFERENCES public.work_items(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT
+  FOREIGN KEY (matter_id, firm_id) REFERENCES chambers.matters(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (source_work_item_id, firm_id) REFERENCES chambers.work_items(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (assigned_to_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (created_by_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX work_items_firm_status_received_idx
-  ON public.work_items (firm_id, status, received_at DESC);
+  ON chambers.work_items (firm_id, status, received_at DESC);
 CREATE INDEX work_items_firm_assignee_status_idx
-  ON public.work_items (firm_id, assigned_to_membership_id, status);
+  ON chambers.work_items (firm_id, assigned_to_membership_id, status);
 CREATE INDEX work_items_firm_matter_idx
-  ON public.work_items (firm_id, matter_id);
+  ON chambers.work_items (firm_id, matter_id);
 CREATE INDEX tasks_firm_status_due_idx
-  ON public.tasks (firm_id, status, due_at);
+  ON chambers.tasks (firm_id, status, due_at);
 CREATE INDEX tasks_firm_assignee_status_idx
-  ON public.tasks (firm_id, assigned_to_membership_id, status);
+  ON chambers.tasks (firm_id, assigned_to_membership_id, status);
 CREATE INDEX tasks_firm_matter_idx
-  ON public.tasks (firm_id, matter_id);
+  ON chambers.tasks (firm_id, matter_id);
 CREATE UNIQUE INDEX tasks_source_work_item_unique_idx
-  ON public.tasks (firm_id, source_work_item_id) WHERE source_work_item_id IS NOT NULL;
+  ON chambers.tasks (firm_id, source_work_item_id) WHERE source_work_item_id IS NOT NULL;
 
-CREATE TABLE public.work_item_activity (
+CREATE TABLE chambers.work_item_activity (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   work_item_id uuid NOT NULL,
   actor_membership_id uuid,
   actor_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -87,13 +87,13 @@ CREATE TABLE public.work_item_activity (
   summary text NOT NULL CHECK (char_length(btrim(summary)) BETWEEN 2 AND 240),
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (work_item_id, firm_id) REFERENCES public.work_items(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT
+  FOREIGN KEY (work_item_id, firm_id) REFERENCES chambers.work_items(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT
 );
 
-CREATE TABLE public.task_activity (
+CREATE TABLE chambers.task_activity (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  firm_id uuid NOT NULL REFERENCES public.firms(id) ON DELETE RESTRICT,
+  firm_id uuid NOT NULL REFERENCES chambers.firms(id) ON DELETE RESTRICT,
   task_id uuid NOT NULL,
   actor_membership_id uuid,
   actor_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -101,27 +101,27 @@ CREATE TABLE public.task_activity (
   summary text NOT NULL CHECK (char_length(btrim(summary)) BETWEEN 2 AND 240),
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (task_id, firm_id) REFERENCES public.tasks(id, firm_id) ON DELETE RESTRICT,
-  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES public.firm_memberships(id, firm_id) ON DELETE RESTRICT
+  FOREIGN KEY (task_id, firm_id) REFERENCES chambers.tasks(id, firm_id) ON DELETE RESTRICT,
+  FOREIGN KEY (actor_membership_id, firm_id) REFERENCES chambers.firm_memberships(id, firm_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX work_item_activity_item_created_idx
-  ON public.work_item_activity (firm_id, work_item_id, created_at DESC);
+  ON chambers.work_item_activity (firm_id, work_item_id, created_at DESC);
 CREATE INDEX task_activity_item_created_idx
-  ON public.task_activity (firm_id, task_id, created_at DESC);
+  ON chambers.task_activity (firm_id, task_id, created_at DESC);
 
-CREATE OR REPLACE FUNCTION public.has_work_item_access(p_work_item_id uuid)
+CREATE OR REPLACE FUNCTION chambers.has_work_item_access(p_work_item_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.work_items wi
-    JOIN public.firm_memberships fm
+    FROM chambers.work_items wi
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = wi.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -136,23 +136,23 @@ AS $function$
             OR wi.assigned_to_membership_id = fm.id
           )
         )
-        OR (wi.matter_id IS NOT NULL AND public.has_matter_access(wi.matter_id, 'read'))
+        OR (wi.matter_id IS NOT NULL AND chambers.has_matter_access(wi.matter_id, 'read'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.can_update_work_item(p_work_item_id uuid)
+CREATE OR REPLACE FUNCTION chambers.can_update_work_item(p_work_item_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.work_items wi
-    JOIN public.firm_memberships fm
+    FROM chambers.work_items wi
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = wi.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -167,23 +167,23 @@ AS $function$
             OR wi.assigned_to_membership_id = fm.id
           )
         )
-        OR (wi.matter_id IS NOT NULL AND public.has_matter_access(wi.matter_id, 'work'))
+        OR (wi.matter_id IS NOT NULL AND chambers.has_matter_access(wi.matter_id, 'work'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.has_task_access(p_task_id uuid)
+CREATE OR REPLACE FUNCTION chambers.has_task_access(p_task_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.tasks t
-    JOIN public.firm_memberships fm
+    FROM chambers.tasks t
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = t.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -198,23 +198,23 @@ AS $function$
             OR t.assigned_to_membership_id = fm.id
           )
         )
-        OR (t.matter_id IS NOT NULL AND public.has_matter_access(t.matter_id, 'read'))
+        OR (t.matter_id IS NOT NULL AND chambers.has_matter_access(t.matter_id, 'read'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.can_update_task(p_task_id uuid)
+CREATE OR REPLACE FUNCTION chambers.can_update_task(p_task_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.tasks t
-    JOIN public.firm_memberships fm
+    FROM chambers.tasks t
+    JOIN chambers.firm_memberships fm
       ON fm.firm_id = t.firm_id
      AND fm.user_id = auth.uid()
      AND fm.status = 'active'
@@ -229,12 +229,12 @@ AS $function$
             OR t.assigned_to_membership_id = fm.id
           )
         )
-        OR (t.matter_id IS NOT NULL AND public.has_matter_access(t.matter_id, 'work'))
+        OR (t.matter_id IS NOT NULL AND chambers.has_matter_access(t.matter_id, 'work'))
       )
   );
 $function$;
 
-CREATE OR REPLACE FUNCTION public.set_work_item_updated_at()
+CREATE OR REPLACE FUNCTION chambers.set_work_item_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $function$
@@ -244,7 +244,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.set_task_updated_at()
+CREATE OR REPLACE FUNCTION chambers.set_task_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $function$
@@ -262,13 +262,13 @@ END;
 $function$;
 
 CREATE TRIGGER work_items_set_updated_at
-  BEFORE UPDATE ON public.work_items
-  FOR EACH ROW EXECUTE FUNCTION public.set_work_item_updated_at();
+  BEFORE UPDATE ON chambers.work_items
+  FOR EACH ROW EXECUTE FUNCTION chambers.set_work_item_updated_at();
 CREATE TRIGGER tasks_set_updated_at
-  BEFORE UPDATE ON public.tasks
-  FOR EACH ROW EXECUTE FUNCTION public.set_task_updated_at();
+  BEFORE UPDATE ON chambers.tasks
+  FOR EACH ROW EXECUTE FUNCTION chambers.set_task_updated_at();
 
-CREATE OR REPLACE FUNCTION public.create_work_item(
+CREATE OR REPLACE FUNCTION chambers.create_work_item(
   p_firm_id uuid,
   p_source_type text,
   p_title text,
@@ -280,7 +280,7 @@ CREATE OR REPLACE FUNCTION public.create_work_item(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
@@ -292,7 +292,7 @@ DECLARE
   v_work_item_id uuid;
 BEGIN
   SELECT id, role INTO v_creator_membership_id, v_creator_role
-  FROM public.firm_memberships
+  FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_user_id IS NULL OR v_creator_membership_id IS NULL THEN
     RAISE EXCEPTION 'An active firm membership is required' USING ERRCODE = '42501';
@@ -306,12 +306,12 @@ BEGIN
   IF coalesce(p_source_type, '') NOT IN ('new_client_request', 'court_notice', 'client_instruction', 'incoming_document', 'email', 'approval_request', 'other') THEN
     RAISE EXCEPTION 'Invalid work item source type' USING ERRCODE = '22023';
   END IF;
-  IF p_matter_id IS NOT NULL AND NOT public.has_matter_access(p_matter_id, 'work') THEN
+  IF p_matter_id IS NOT NULL AND NOT chambers.has_matter_access(p_matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to the selected matter' USING ERRCODE = '42501';
   END IF;
 
   v_assignee_id := COALESCE(p_assigned_to_membership_id, v_creator_membership_id);
-  SELECT role INTO v_assignee_role FROM public.firm_memberships
+  SELECT role INTO v_assignee_role FROM chambers.firm_memberships
   WHERE id = v_assignee_id AND firm_id = p_firm_id AND status = 'active';
   IF v_assignee_role IS NULL THEN
     RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
@@ -320,7 +320,7 @@ BEGIN
     RAISE EXCEPTION 'Only a principal or administrator can assign unlinked work to another member' USING ERRCODE = '42501';
   END IF;
   IF p_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-    SELECT 1 FROM public.matter_assignments ma
+    SELECT 1 FROM chambers.matter_assignments ma
     WHERE ma.matter_id = p_matter_id
       AND ma.firm_id = p_firm_id
       AND ma.membership_id = v_assignee_id
@@ -329,7 +329,7 @@ BEGIN
     RAISE EXCEPTION 'Assignee must have active access to the linked matter' USING ERRCODE = '42501';
   END IF;
 
-  INSERT INTO public.work_items (
+  INSERT INTO chambers.work_items (
     firm_id, matter_id, source_type, title, description, priority,
     assigned_to_membership_id, created_by_membership_id, created_by
   ) VALUES (
@@ -338,14 +338,14 @@ BEGIN
     v_assignee_id, v_creator_membership_id, v_user_id
   ) RETURNING id INTO v_work_item_id;
 
-  INSERT INTO public.work_item_activity (
+  INSERT INTO chambers.work_item_activity (
     firm_id, work_item_id, actor_membership_id, actor_user_id, action, summary
   ) VALUES (p_firm_id, v_work_item_id, v_creator_membership_id, v_user_id, 'work_item.created', 'Work item captured');
   RETURN v_work_item_id;
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.update_work_item(
+CREATE OR REPLACE FUNCTION chambers.update_work_item(
   p_firm_id uuid,
   p_work_item_id uuid,
   p_status text DEFAULT NULL,
@@ -357,7 +357,7 @@ CREATE OR REPLACE FUNCTION public.update_work_item(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
@@ -371,9 +371,9 @@ DECLARE
   v_previous_status text;
   v_new_status text;
 BEGIN
-  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships
+  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
-  IF v_actor_membership_id IS NULL OR NOT public.can_update_work_item(p_work_item_id) THEN
+  IF v_actor_membership_id IS NULL OR NOT chambers.can_update_work_item(p_work_item_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this work item' USING ERRCODE = '42501';
   END IF;
   IF p_status IS NOT NULL AND p_status NOT IN ('new', 'in_review', 'waiting', 'triaged', 'dismissed') THEN
@@ -387,18 +387,18 @@ BEGIN
   END IF;
 
   SELECT matter_id, status INTO v_existing_matter_id, v_previous_status
-  FROM public.work_items WHERE id = p_work_item_id AND firm_id = p_firm_id;
+  FROM chambers.work_items WHERE id = p_work_item_id AND firm_id = p_firm_id;
   IF v_previous_status IS NULL THEN
     RAISE EXCEPTION 'Work item not found' USING ERRCODE = 'P0002';
   END IF;
   v_new_matter_id := COALESCE(p_matter_id, v_existing_matter_id);
-  IF v_new_matter_id IS NOT NULL AND NOT public.has_matter_access(v_new_matter_id, 'work') THEN
+  IF v_new_matter_id IS NOT NULL AND NOT chambers.has_matter_access(v_new_matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to the selected matter' USING ERRCODE = '42501';
   END IF;
 
   v_assignee_id := p_assigned_to_membership_id;
   IF v_assignee_id IS NOT NULL THEN
-    SELECT role INTO v_assignee_role FROM public.firm_memberships
+    SELECT role INTO v_assignee_role FROM chambers.firm_memberships
     WHERE id = v_assignee_id AND firm_id = p_firm_id AND status = 'active';
     IF v_assignee_role IS NULL THEN
       RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
@@ -407,7 +407,7 @@ BEGIN
       RAISE EXCEPTION 'Only a principal or administrator can reassign unlinked work' USING ERRCODE = '42501';
     END IF;
     IF v_new_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-      SELECT 1 FROM public.matter_assignments ma
+      SELECT 1 FROM chambers.matter_assignments ma
       WHERE ma.matter_id = v_new_matter_id
         AND ma.firm_id = p_firm_id
         AND ma.membership_id = v_assignee_id
@@ -417,7 +417,7 @@ BEGIN
     END IF;
   END IF;
 
-  UPDATE public.work_items SET
+  UPDATE chambers.work_items SET
     matter_id = v_new_matter_id,
     status = COALESCE(p_status, status),
     priority = COALESCE(p_priority, priority),
@@ -428,7 +428,7 @@ BEGIN
   WHERE id = p_work_item_id AND firm_id = p_firm_id
   RETURNING status INTO v_new_status;
 
-  INSERT INTO public.work_item_activity (
+  INSERT INTO chambers.work_item_activity (
     firm_id, work_item_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, p_work_item_id, v_actor_membership_id, v_user_id, 'work_item.updated',
@@ -438,7 +438,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.create_task(
+CREATE OR REPLACE FUNCTION chambers.create_task(
   p_firm_id uuid,
   p_title text,
   p_description text DEFAULT NULL,
@@ -451,7 +451,7 @@ CREATE OR REPLACE FUNCTION public.create_task(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
@@ -464,7 +464,7 @@ DECLARE
   v_matter_id uuid := p_matter_id;
 BEGIN
   SELECT id, role INTO v_creator_membership_id, v_creator_role
-  FROM public.firm_memberships
+  FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_user_id IS NULL OR v_creator_membership_id IS NULL THEN
     RAISE EXCEPTION 'An active firm membership is required' USING ERRCODE = '42501';
@@ -475,15 +475,15 @@ BEGIN
   IF coalesce(p_priority, 'normal') NOT IN ('low', 'normal', 'high', 'urgent') THEN
     RAISE EXCEPTION 'Invalid task priority' USING ERRCODE = '22023';
   END IF;
-  IF v_matter_id IS NOT NULL AND NOT public.has_matter_access(v_matter_id, 'work') THEN
+  IF v_matter_id IS NOT NULL AND NOT chambers.has_matter_access(v_matter_id, 'work') THEN
     RAISE EXCEPTION 'You do not have work access to the selected matter' USING ERRCODE = '42501';
   END IF;
-  IF p_source_work_item_id IS NOT NULL AND NOT public.can_update_work_item(p_source_work_item_id) THEN
+  IF p_source_work_item_id IS NOT NULL AND NOT chambers.can_update_work_item(p_source_work_item_id) THEN
     RAISE EXCEPTION 'You are not authorised to convert this work item to a task' USING ERRCODE = '42501';
   END IF;
 
   v_assignee_id := COALESCE(p_assigned_to_membership_id, v_creator_membership_id);
-  SELECT role INTO v_assignee_role FROM public.firm_memberships
+  SELECT role INTO v_assignee_role FROM chambers.firm_memberships
   WHERE id = v_assignee_id AND firm_id = p_firm_id AND status = 'active';
   IF v_assignee_role IS NULL THEN
     RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
@@ -492,7 +492,7 @@ BEGIN
     RAISE EXCEPTION 'Only a principal or administrator can assign a task to another member' USING ERRCODE = '42501';
   END IF;
   IF v_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-    SELECT 1 FROM public.matter_assignments ma
+    SELECT 1 FROM chambers.matter_assignments ma
     WHERE ma.matter_id = v_matter_id
       AND ma.firm_id = p_firm_id
       AND ma.membership_id = v_assignee_id
@@ -503,17 +503,17 @@ BEGIN
 
   IF p_source_work_item_id IS NOT NULL THEN
     SELECT COALESCE(v_matter_id, wi.matter_id) INTO v_matter_id
-    FROM public.work_items wi
+    FROM chambers.work_items wi
     WHERE wi.id = p_source_work_item_id AND wi.firm_id = p_firm_id
       AND wi.status NOT IN ('triaged', 'dismissed');
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Work item is unavailable or already triaged' USING ERRCODE = '23505';
     END IF;
-    IF v_matter_id IS NOT NULL AND NOT public.has_matter_access(v_matter_id, 'work') THEN
+    IF v_matter_id IS NOT NULL AND NOT chambers.has_matter_access(v_matter_id, 'work') THEN
       RAISE EXCEPTION 'You do not have work access to the source matter' USING ERRCODE = '42501';
     END IF;
     IF v_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-      SELECT 1 FROM public.matter_assignments ma
+      SELECT 1 FROM chambers.matter_assignments ma
       WHERE ma.matter_id = v_matter_id AND ma.firm_id = p_firm_id
         AND ma.membership_id = v_assignee_id AND ma.revoked_at IS NULL
     ) THEN
@@ -521,7 +521,7 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO public.tasks (
+  INSERT INTO chambers.tasks (
     firm_id, matter_id, source_work_item_id, title, description, priority,
     assigned_to_membership_id, created_by_membership_id, created_by, due_at
   ) VALUES (
@@ -530,19 +530,19 @@ BEGIN
     v_assignee_id, v_creator_membership_id, v_user_id, p_due_at
   ) RETURNING id INTO v_task_id;
 
-  INSERT INTO public.task_activity (
+  INSERT INTO chambers.task_activity (
     firm_id, task_id, actor_membership_id, actor_user_id, action, summary
   ) VALUES (p_firm_id, v_task_id, v_creator_membership_id, v_user_id, 'task.created', 'Task created');
 
   IF p_source_work_item_id IS NOT NULL THEN
-    UPDATE public.work_items SET
+    UPDATE chambers.work_items SET
       status = 'triaged',
       matter_id = v_matter_id,
       triaged_at = COALESCE(triaged_at, now()),
       triaged_by_membership_id = v_creator_membership_id,
       triage_note = COALESCE(triage_note, 'Converted to a task')
     WHERE id = p_source_work_item_id AND firm_id = p_firm_id;
-    INSERT INTO public.work_item_activity (
+    INSERT INTO chambers.work_item_activity (
       firm_id, work_item_id, actor_membership_id, actor_user_id, action, summary, metadata
     ) VALUES (
       p_firm_id, p_source_work_item_id, v_creator_membership_id, v_user_id,
@@ -553,7 +553,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.update_task(
+CREATE OR REPLACE FUNCTION chambers.update_task(
   p_firm_id uuid,
   p_task_id uuid,
   p_status text DEFAULT NULL,
@@ -566,7 +566,7 @@ CREATE OR REPLACE FUNCTION public.update_task(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = chambers, pg_temp
 SET row_security = off
 AS $function$
 DECLARE
@@ -578,9 +578,9 @@ DECLARE
   v_assignee_role text;
   v_actor_role text;
 BEGIN
-  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships
+  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM chambers.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
-  IF v_actor_membership_id IS NULL OR NOT public.can_update_task(p_task_id) THEN
+  IF v_actor_membership_id IS NULL OR NOT chambers.can_update_task(p_task_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this task' USING ERRCODE = '42501';
   END IF;
   IF p_status IS NOT NULL AND p_status NOT IN ('open', 'in_progress', 'blocked', 'completed', 'cancelled') THEN
@@ -593,13 +593,13 @@ BEGIN
     RAISE EXCEPTION 'Task title must be between 3 and 180 characters' USING ERRCODE = '22023';
   END IF;
   SELECT matter_id, status INTO v_matter_id, v_previous_status
-  FROM public.tasks WHERE id = p_task_id AND firm_id = p_firm_id;
+  FROM chambers.tasks WHERE id = p_task_id AND firm_id = p_firm_id;
   IF v_previous_status IS NULL THEN
     RAISE EXCEPTION 'Task not found' USING ERRCODE = 'P0002';
   END IF;
 
   IF p_assigned_to_membership_id IS NOT NULL THEN
-    SELECT role INTO v_assignee_role FROM public.firm_memberships
+    SELECT role INTO v_assignee_role FROM chambers.firm_memberships
     WHERE id = p_assigned_to_membership_id AND firm_id = p_firm_id AND status = 'active';
     IF v_assignee_role IS NULL THEN
       RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
@@ -608,7 +608,7 @@ BEGIN
       RAISE EXCEPTION 'Only a principal or administrator can reassign a task' USING ERRCODE = '42501';
     END IF;
     IF v_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
-      SELECT 1 FROM public.matter_assignments ma
+      SELECT 1 FROM chambers.matter_assignments ma
       WHERE ma.matter_id = v_matter_id AND ma.firm_id = p_firm_id
         AND ma.membership_id = p_assigned_to_membership_id AND ma.revoked_at IS NULL
     ) THEN
@@ -616,7 +616,7 @@ BEGIN
     END IF;
   END IF;
 
-  UPDATE public.tasks SET
+  UPDATE chambers.tasks SET
     title = COALESCE(btrim(p_title), title),
     description = CASE WHEN p_description IS NULL THEN description ELSE NULLIF(btrim(p_description), '') END,
     status = COALESCE(p_status, status),
@@ -626,7 +626,7 @@ BEGIN
   WHERE id = p_task_id AND firm_id = p_firm_id
   RETURNING status INTO v_new_status;
 
-  INSERT INTO public.task_activity (
+  INSERT INTO chambers.task_activity (
     firm_id, task_id, actor_membership_id, actor_user_id, action, summary, metadata
   ) VALUES (
     p_firm_id, p_task_id, v_actor_membership_id, v_user_id, 'task.updated',
@@ -636,65 +636,65 @@ BEGIN
 END;
 $function$;
 
-ALTER TABLE public.work_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.work_item_activity ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.task_activity ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.work_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.work_item_activity ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chambers.task_activity ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS work_items_select_accessible ON public.work_items;
-CREATE POLICY work_items_select_accessible ON public.work_items
-  FOR SELECT TO authenticated USING (public.has_work_item_access(id));
-DROP POLICY IF EXISTS work_items_update_authorised ON public.work_items;
-CREATE POLICY work_items_update_authorised ON public.work_items
+DROP POLICY IF EXISTS work_items_select_accessible ON chambers.work_items;
+CREATE POLICY work_items_select_accessible ON chambers.work_items
+  FOR SELECT TO authenticated USING (chambers.has_work_item_access(id));
+DROP POLICY IF EXISTS work_items_update_authorised ON chambers.work_items;
+CREATE POLICY work_items_update_authorised ON chambers.work_items
   FOR UPDATE TO authenticated
-  USING (public.can_update_work_item(id))
-  WITH CHECK (public.can_update_work_item(id));
+  USING (chambers.can_update_work_item(id))
+  WITH CHECK (chambers.can_update_work_item(id));
 
-DROP POLICY IF EXISTS tasks_select_accessible ON public.tasks;
-CREATE POLICY tasks_select_accessible ON public.tasks
-  FOR SELECT TO authenticated USING (public.has_task_access(id));
-DROP POLICY IF EXISTS tasks_update_authorised ON public.tasks;
-CREATE POLICY tasks_update_authorised ON public.tasks
+DROP POLICY IF EXISTS tasks_select_accessible ON chambers.tasks;
+CREATE POLICY tasks_select_accessible ON chambers.tasks
+  FOR SELECT TO authenticated USING (chambers.has_task_access(id));
+DROP POLICY IF EXISTS tasks_update_authorised ON chambers.tasks;
+CREATE POLICY tasks_update_authorised ON chambers.tasks
   FOR UPDATE TO authenticated
-  USING (public.can_update_task(id))
-  WITH CHECK (public.can_update_task(id));
+  USING (chambers.can_update_task(id))
+  WITH CHECK (chambers.can_update_task(id));
 
-DROP POLICY IF EXISTS work_item_activity_select_accessible ON public.work_item_activity;
-CREATE POLICY work_item_activity_select_accessible ON public.work_item_activity
-  FOR SELECT TO authenticated USING (public.has_work_item_access(work_item_id));
-DROP POLICY IF EXISTS task_activity_select_accessible ON public.task_activity;
-CREATE POLICY task_activity_select_accessible ON public.task_activity
-  FOR SELECT TO authenticated USING (public.has_task_access(task_id));
+DROP POLICY IF EXISTS work_item_activity_select_accessible ON chambers.work_item_activity;
+CREATE POLICY work_item_activity_select_accessible ON chambers.work_item_activity
+  FOR SELECT TO authenticated USING (chambers.has_work_item_access(work_item_id));
+DROP POLICY IF EXISTS task_activity_select_accessible ON chambers.task_activity;
+CREATE POLICY task_activity_select_accessible ON chambers.task_activity
+  FOR SELECT TO authenticated USING (chambers.has_task_access(task_id));
 
-REVOKE ALL ON public.work_items FROM anon, authenticated;
-REVOKE ALL ON public.tasks FROM anon, authenticated;
-REVOKE ALL ON public.work_item_activity FROM anon, authenticated;
-REVOKE ALL ON public.task_activity FROM anon, authenticated;
-GRANT SELECT ON public.work_items TO authenticated;
-GRANT SELECT ON public.tasks TO authenticated;
-GRANT SELECT ON public.work_item_activity TO authenticated;
-GRANT SELECT ON public.task_activity TO authenticated;
+REVOKE ALL ON chambers.work_items FROM anon, authenticated;
+REVOKE ALL ON chambers.tasks FROM anon, authenticated;
+REVOKE ALL ON chambers.work_item_activity FROM anon, authenticated;
+REVOKE ALL ON chambers.task_activity FROM anon, authenticated;
+GRANT SELECT ON chambers.work_items TO authenticated;
+GRANT SELECT ON chambers.tasks TO authenticated;
+GRANT SELECT ON chambers.work_item_activity TO authenticated;
+GRANT SELECT ON chambers.task_activity TO authenticated;
 
-REVOKE ALL ON FUNCTION public.has_work_item_access(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.can_update_work_item(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.has_task_access(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.can_update_task(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.create_work_item(uuid, text, text, text, text, uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.update_work_item(uuid, uuid, text, text, uuid, uuid, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.create_task(uuid, text, text, text, uuid, timestamptz, uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.update_task(uuid, uuid, text, text, text, text, timestamptz, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.has_work_item_access(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.can_update_work_item(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.has_task_access(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.can_update_task(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_work_item(uuid, text, text, text, text, uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.update_work_item(uuid, uuid, text, text, uuid, uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_task(uuid, text, text, text, uuid, timestamptz, uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.update_task(uuid, uuid, text, text, text, text, timestamptz, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION chambers.has_work_item_access(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.can_update_work_item(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.has_task_access(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.can_update_task(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.create_work_item(uuid, text, text, text, text, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.update_work_item(uuid, uuid, text, text, uuid, uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.create_task(uuid, text, text, text, uuid, timestamptz, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.update_task(uuid, uuid, text, text, text, text, timestamptz, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION chambers.has_work_item_access(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.can_update_work_item(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.has_task_access(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.can_update_task(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.create_work_item(uuid, text, text, text, text, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.update_work_item(uuid, uuid, text, text, uuid, uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.create_task(uuid, text, text, text, uuid, timestamptz, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION chambers.update_task(uuid, uuid, text, text, text, text, timestamptz, uuid) TO authenticated;
 
 
 -- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
-REVOKE ALL ON FUNCTION public.set_work_item_updated_at() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.set_task_updated_at() FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.set_work_item_updated_at() FROM PUBLIC;
+REVOKE ALL ON FUNCTION chambers.set_task_updated_at() FROM PUBLIC;
 
 COMMIT;
