@@ -58,7 +58,7 @@ export default function TasksPage() {
 
   const filters = useMemo(() => ({
     search: search.trim() || undefined,
-    status: status === 'all' ? undefined : status === 'active' ? 'open' : status,
+    status: status === 'all' ? undefined : status,
     due: due === 'all' ? undefined : due,
   }), [search, status, due]);
 
@@ -117,6 +117,22 @@ export default function TasksPage() {
   const updateStatus = (task: TaskRecord, nextStatus: TaskStatus) => {
     setFormError(null);
     updateMutation.mutate({ id: task.id, data: { status: nextStatus } });
+  };
+
+  const handleCreate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFormError(null);
+    if (form.title.trim().length < 3) {
+      setFormError('Enter a task title with at least three characters.');
+      return;
+    }
+    createMutation.mutate({
+      title: form.title.trim(),
+      description: form.description.trim() || undefined,
+      priority: form.priority,
+      matterId: form.matterId || undefined,
+      dueAt: form.dueAt ? new Date(form.dueAt).toISOString() : undefined,
+    });
   };
 
   return (
@@ -281,20 +297,4 @@ export default function TasksPage() {
       )}
     </div>
   );
-
-  function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
-    if (form.title.trim().length < 3) {
-      setFormError('Enter a task title with at least three characters.');
-      return;
-    }
-    createMutation.mutate({
-      title: form.title.trim(),
-      description: form.description.trim() || undefined,
-      priority: form.priority,
-      matterId: form.matterId || undefined,
-      dueAt: form.dueAt ? new Date(form.dueAt).toISOString() : undefined,
-    });
-  }
 }
