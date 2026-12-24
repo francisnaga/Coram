@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, BriefcaseBusiness, Plus, Search, X } from 'lucide-react';
 import axios from 'axios';
-import { mattersApi, clientsApi } from '@/lib/api';
+import { mattersApi, clientsApi, firmsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -34,6 +35,7 @@ const getErrorMessage = (error: unknown) => {
 
 export default function MattersPage() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -60,6 +62,14 @@ export default function MattersPage() {
     queryFn: async () => (await mattersApi.types()).data.data,
   });
 
+  const firmsQuery = useQuery({
+    queryKey: ['firms'],
+    queryFn: async () => (await firmsApi.list()).data.data,
+  });
+
+  const activeFirm = firmsQuery.data?.length === 1 ? firmsQuery.data[0] : undefined;
+  const canCreateMatter = activeFirm?.membership.role === 'principal' || activeFirm?.membership.role === 'lawyer';
+
   const clientsQuery = useQuery({
     queryKey: ['clients'],
     queryFn: async () => (await clientsApi.list()).data,
@@ -76,7 +86,7 @@ export default function MattersPage() {
         priority: 'normal',
         description: '',
       });
-      window.location.assign('/dashboard/matters/' + response.data.data.id);
+      router.push('/dashboard/matters/' + response.data.data.id);
     },
     onError: (error: unknown) => setFormError(getErrorMessage(error)),
   });
@@ -119,11 +129,15 @@ export default function MattersPage() {
             Keep each client instruction, transaction or proceeding in one place.
           </p>
         </div>
-        <Button onClick={openCreate} disabled={typesQuery.isLoading || types.length === 0}>
+        {canCreateMatter && <Button onClick={openCreate} disabled={typesQuery.isLoading || types.length === 0}>
           <Plus className="mr-2 h-4 w-4" />
           New matter
-        </Button>
+        </Button>}
       </header>
+
+      {typesQuery.isError && (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">Matter categories could not be loaded. Confirm that migration 002 has been applied to the connected database.</p>
+      )}
 
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row">
         <div className="relative flex-1">
@@ -188,7 +202,7 @@ export default function MattersPage() {
                 ? 'Try another search or change the status filter.'
                 : 'Create the first matter to start organising the firm’s legal work.'}
             </p>
-            {!search && status === 'all' && (
+            {!search && status === 'all' && canCreateMatter && (
               <Button className="mt-5" onClick={openCreate}>
                 <Plus className="mr-2 h-4 w-4" /> Create first matter
               </Button>
