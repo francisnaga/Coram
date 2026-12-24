@@ -49,6 +49,7 @@ test('SECURITY DEFINER functions pin search_path and disable caller-controlled R
 test('SECURITY DEFINER functions are not executable by PUBLIC by default', () => {
   const triggerOnly = new Set([
     'seed_matter_types_after_firm_insert',
+    'seed_default_matter_types',
     'assign_matter_reference',
     'set_matter_updated_at',
     'set_work_item_updated_at',
