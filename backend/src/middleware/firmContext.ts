@@ -9,18 +9,20 @@ export const requireFirmContext = async (
   req: Request,
   res: Response,
   next: NextFunction,
-) => {
+): Promise<void> => {
   try {
     const userId = (req as any).auth?.userId as string | undefined;
     const firmId = req.header('X-Firm-Id');
     const accessToken = getBearerToken(req.headers.authorization);
 
     if (!userId || !accessToken) {
-      return res.status(401).json({ error: 'Authentication required' });
+      res.status(401).json({ error: 'Authentication required' });
+      return;
     }
 
     if (!firmId) {
-      return res.status(400).json({ error: 'X-Firm-Id header is required' });
+      res.status(400).json({ error: 'X-Firm-Id header is required' });
+      return;
     }
 
     const client = createUserSupabaseClient(accessToken);
@@ -34,7 +36,8 @@ export const requireFirmContext = async (
 
     if (error) throw error;
     if (!membership) {
-      return res.status(403).json({ error: 'You do not have access to this firm' });
+      res.status(403).json({ error: 'You do not have access to this firm' });
+      return;
     }
 
     (req as any).firm = {
@@ -44,7 +47,7 @@ export const requireFirmContext = async (
     };
 
     next();
-  } catch (error: any) {
-    res.status(500).json({ error: error.message || 'Unable to verify firm access' });
+  } catch {
+    res.status(500).json({ error: 'Unable to verify firm access' });
   }
 };
