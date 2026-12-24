@@ -37,7 +37,9 @@ export const listTasks = async (req: Request, res: Response) => {
     .order('due_at', { ascending: true, nullsFirst: false });
 
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-  if (status && ['open', 'in_progress', 'blocked', 'completed', 'cancelled'].includes(status)) {
+  if (status === 'active') {
+    query = query.in('status', ['open', 'in_progress', 'blocked']);
+  } else if (status && ['open', 'in_progress', 'blocked', 'completed', 'cancelled'].includes(status)) {
     query = query.eq('status', status);
   }
 
