@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { 
   Users, 
   BriefcaseBusiness,
+  CalendarDays,
   ClipboardList,
   ListTodo, 
   FileText, 
@@ -22,6 +23,7 @@ const navigation = [
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Work Queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+  { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Documents', href: '/dashboard/documents', icon: FileText },
   { name: 'Legal Chat', href: '/dashboard/chat', icon: MessageSquare },
 ];
