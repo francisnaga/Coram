@@ -126,3 +126,24 @@ GitHub Actions run #66 completed successfully for commit ffdd7d2917121e6245469f8
 - Backend unit tests: passed (4 Bearer-token parser tests).
 
 This verifies compilation and the included unit tests. It does not verify PostgreSQL migration execution, tenant isolation, production security, or the use of real client data.
+## Matter Management slice — implementation in progress
+
+### Added
+- `backend/migrations/002_matter_management.sql`: firm-specific practice-area types, atomic reference counters, matters, assignments, parties and append-only activity records.
+- Composite foreign keys keep matter types, clients, assignments and parties inside the same firm.
+- PostgreSQL access functions and RLS: principals can view all firm matters; other staff require active matter assignments. Client access is limited to principals/administrators, the record creator or users with access to a linked matter.
+- Database RPCs create matters, add parties and update matter state with audit activity. Normal authenticated sessions cannot hard-delete matters, parties or activity records.
+- Matter APIs: list, type catalogue, detail, create, update status/details and add party. All routes require authentication and active firm context.
+- Client API is now firm-scoped. New client records inherit active firm ID and user ID; client RLS controls visibility and edit permission.
+- Frontend matter register with search, status filter and create form.
+- Matter detail view with parties, assignments/access summary, activity history and permission-aware status/party actions.
+- Sidebar and overview dashboard now use matters as the main operational record.
+- Matter schema validation tests added.
+
+### Important implementation limits
+- Migration 002 has not been executed. SQL and RLS are authored but still require disposable staging execution and review.
+- There are not yet database integration tests proving cross-firm and matter-level isolation.
+- Matter assignments currently default to the creating lawyer/principal; team-member invitation and assignment UI is not included yet.
+- Existing legacy cases are not automatically converted to matters. That requires a separate reconciliation/mapping process.
+- Tasks, Work Queue, diary, secure documents and integrations remain future slices.
+- Do not load privileged client records until migrations, RLS, file storage and restore tests are verified.
