@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { casesApi, clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Briefcase, Search, Plus, Trash2, Edit2, Filter } from 'lucide-react';
+import { Briefcase, Search, Trash2, Edit2, Filter } from 'lucide-react';
 
 export default function CasesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -40,7 +40,7 @@ export default function CasesPage() {
     }
   });
 
-  const filteredCases = cases?.data?.filter((c: any) => 
+  const filteredCases = cases?.data?.filter((c) => 
     c.title.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -137,7 +137,7 @@ export default function CasesPage() {
                    onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
                 >
                     <option value="" className="bg-slate-900">Select Client</option>
-                    {clients?.data?.map((client: any) => (
+                    {clients?.data?.map((client) => (
                         <option key={client.id} value={client.id} className="bg-slate-900">{client.name}</option>
                     ))}
                 </select>
