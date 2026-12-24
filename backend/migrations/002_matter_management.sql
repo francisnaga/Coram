@@ -388,7 +388,7 @@ BEGIN
     firm_id, matter_id, membership_id, assignment_role, access_level, assigned_by
   ) VALUES (
     p_firm_id, v_matter_id, v_creator_membership_id,
-    CASE WHEN v_creator_role = 'principal' THEN 'lead' ELSE 'lead' END,
+    'lead',
     'manage', v_user_id
   ) ON CONFLICT (matter_id, membership_id) DO NOTHING;
 
