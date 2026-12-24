@@ -194,3 +194,18 @@ No attempt was made to execute or dynamically evaluate the obfuscated block. A s
 **Action taken:** security PR #1 removes both helpers and removes the node init pre-command from npm scripts. The visible .tmp setup was not used elsewhere in the repository.
 
 **Validation still required:** run clean installs, lint/type checks and production builds in CI after the security PR is merged. Review repository history and the origin of the obfuscated code.
+## 9. Additional frontend workflow observations
+
+The App Router pages inspected under `frontend/src/app/(dashboard)/dashboard/` reveal further product and safety gaps:
+
+- The current dashboard displays placeholder values for document and AI metrics; it is not yet an operational work dashboard.
+- Client and case screens expose hard-delete actions. Edit icons are present but do not implement edit flows.
+- Cases are displayed as cards and are linked to exactly one client; there is no multi-party matter model.
+- The documents page reads the `documents` table directly from the browser and uses `file_url` as a direct link. This depends on the legacy RLS/storage model and must be replaced with an authorised API and private object-storage download flow.
+- The documents page has an inert delete control.
+- The upload UI can display a success state after the current temporary-file/AI processing path, although durable file storage is not established by the inspected controller.
+- The chat screen is framed as a generic case chat, rather than a contextual document/matter workflow.
+- The sidebar is hidden below the desktop breakpoint and the inspected header does not provide a replacement mobile navigation control.
+- Several pages lack explicit server-error, empty, permission-denied and unsaved-state handling.
+
+**Product implication:** do not simply add more links to the current sidebar or add more dashboard cards. Rework the information architecture around Overview, Work Queue, Matters, Clients, Diary and Tasks, with contextual document and correspondence views inside each matter.
