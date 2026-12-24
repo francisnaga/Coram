@@ -9,7 +9,6 @@ import axios from 'axios';
 import { firmsApi, mattersApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import type { MatterPartyInput, MatterStatus } from '@/types/api';
 
 const statusLabel: Record<MatterStatus, string> = {
