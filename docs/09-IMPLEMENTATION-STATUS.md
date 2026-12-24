@@ -147,3 +147,28 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Existing legacy cases are not automatically converted to matters. That requires a separate reconciliation/mapping process.
 - Tasks, Work Queue, diary, secure documents and integrations remain future slices.
 - Do not load privileged client records until migrations, RLS, file storage and restore tests are verified.
+## Work Queue and Tasks slice — implementation in progress
+
+### Added
+- `backend/migrations/003_work_queue_tasks.sql`: `work_items`, `tasks`, separate activity records, firm-safe foreign keys, RLS and controlled RPCs.
+- Read-only migration verification file `backend/migrations/003_work_queue_tasks_verify.sql`.
+- Backend Zod schemas, controllers and routes for work item capture/list/detail/triage and task create/list/detail/update.
+- Routes are mounted at `/api/work-items` and `/api/tasks`; both require authentication and active firm context.
+- Frontend API types and clients for work items and tasks.
+- Work Queue screen with capture, source/status filters, triage/dismiss notes, optional matter link and task conversion.
+- Task register with status/priority/due-state filters, create task, start, complete and reopen actions.
+- Sidebar navigation now includes Work Queue and Tasks.
+- Backend schema tests for Work Queue and task request validation.
+
+### Security and domain constraints
+- A matter-linked work item/task inherits matter visibility; staff cannot bypass matter assignment by being the original creator or assignee.
+- Only principals/administrators can reassign unlinked items or tasks to another member.
+- Assignees must be active firm members; matter-linked assignees must also have active matter assignment.
+- A work item can be converted into a task only once.
+- Normal API roles cannot hard-delete queue items, tasks or activity records.
+
+### Not yet verified
+- Migration 003 has not been executed; its RLS and RPCs still require staging review and integration tests.
+- Current test additions cover request schemas, not database access policies.
+- No reminder/notification jobs or diary are included in this slice.
+- Task assignee UI is intentionally self-assignment by default; team assignment management will need the separate member/assignment interface.
