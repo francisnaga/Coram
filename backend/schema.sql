@@ -1,3 +1,10 @@
+-- =============================================================================
+-- DEPRECATED / DO NOT RUN — LEGACY PROTOTYPE SCHEMA (QUARANTINED)
+-- This file targets the shared `public` schema and contains known cross-tenant
+-- flaws (e.g. caller-supplied filter_user_id in match_documents).
+-- Coram uses the isolated `chambers` schema in backend/migrations/001..005.
+-- =============================================================================
+
 -- Enable pgvector extension
 create extension if not exists vector;
 

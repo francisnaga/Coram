@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 100" role="img" aria-label="Coram">
+  <rect width="460" height="100" rx="14" fill="#FFFFFF"/>
+  <g transform="translate(22 14) scale(0.72)">
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M50 8C24.6 8 10 22.8 10 49v39a4 4 0 0 0 4 4h72a4 4 0 0 0 4-4V49C90 22.8 75.4 8 50 8Zm8.5 31.5a11.5 11.5 0 0 0-11.5 11.5V92H70V51a11.5 11.5 0 0 0-11.5-11.5Z" fill="#0B111A"/>
+    <rect x="53" y="61" width="11" height="31" rx="2" fill="#0B111A"/>
+  </g>
+  <text x="114" y="54" fill="#0B111A" font-family="Georgia, 'Iowan Old Style', 'Palatino Linotype', serif" font-size="38" font-weight="600" letter-spacing="-0.6">Coram</text>
+  <text x="116" y="75" fill="#525965" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="2.8">PRACTICE OPERATING SYSTEM</text>
+</svg>

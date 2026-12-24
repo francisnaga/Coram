@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - feat/chambers-os-foundation
+      - feat/coram-overhaul
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
-      NEXT_PUBLIC_API_URL: http://localhost:5000/api
+      NEXT_PUBLIC_API_URL: /api
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
         run: npm run build
 
   backend:
-    name: Backend typecheck and tests
+    name: Backend typecheck, build and tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -61,12 +61,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Dependency security audit
-        run: |
-          npm audit --json > audit.json || true
-          node -e 'const a=require("./audit.json"); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, findings:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x === "string" ? x : {title:x.title,url:x.url,range:x.range})}))}, null, 2))'
-          npm audit --audit-level=low
+        run: npm audit --audit-level=low
       - name: Typecheck
         run: npm run typecheck
+      - name: Build
+        run: npm run build
       - name: Tests
         run: npm test
 
@@ -110,7 +109,7 @@ jobs:
           GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
           SQL
-      - name: Apply Chambers migrations
+      - name: Apply Chambers schema migrations (001–005)
         env:
           PGPASSWORD: postgres
         run: |
@@ -118,9 +117,20 @@ jobs:
             backend/migrations/001_firm_foundation.sql \
             backend/migrations/002_matter_management.sql \
             backend/migrations/003_work_queue_tasks.sql \
-            backend/migrations/004_court_diary.sql; do
+            backend/migrations/004_court_diary.sql \
+            backend/migrations/005_security_and_hardening.sql; do
             psql -h localhost -U postgres -d chambers_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Assert migration 005 hardening checks return zero violations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          OUTPUT=$(psql -h localhost -U postgres -d chambers_test -v ON_ERROR_STOP=1 -t -A -f backend/migrations/005_security_and_hardening_verify.sql)
+          if [ -n "$OUTPUT" ]; then
+            echo "Migration 005 verification returned unexpected violation rows:"
+            echo "$OUTPUT"
+            exit 1
+          fi
       - name: Run read-only migration verification queries
         env:
           PGPASSWORD: postgres

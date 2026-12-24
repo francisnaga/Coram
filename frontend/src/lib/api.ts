@@ -1,27 +1,27 @@
 import axios from 'axios';
 import { createClient } from './supabase';
+import { getActiveFirmId } from './activeFirm';
 import type {
-  CaseInput,
-  CaseRecord,
-  ChatMessageRecord,
   ClientInput,
   ClientRecord,
+  DiaryEventInput,
+  DiaryEventRecord,
+  DiaryEventUpdateInput,
+  FirmMemberRecord,
   FirmRecord,
+  FirmUpdateInput,
   MatterDetailRecord,
   MatterInput,
   MatterListItem,
   MatterPartyInput,
   MatterTypeRecord,
   MatterUpdateInput,
-  WorkItemInput,
-  WorkItemRecord,
-  WorkItemUpdateInput,
   TaskInput,
   TaskRecord,
   TaskUpdateInput,
-  DiaryEventInput,
-  DiaryEventRecord,
-  DiaryEventUpdateInput,
+  WorkItemInput,
+  WorkItemRecord,
+  WorkItemUpdateInput,
 } from '@/types/api';
 
 const api = axios.create({
@@ -29,49 +29,39 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  const supabase = createClient();
-  const { data: { session } } = await supabase.auth.getSession();
+  try {
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-  if (session?.access_token) {
-    config.headers.Authorization = `Bearer ${session.access_token}`;
+    if (session?.access_token) {
+      config.headers.Authorization = `Bearer ${session.access_token}`;
+    }
+  } catch {
+    // Allow unauthenticated or misconfigured error responses to surface cleanly
   }
 
-  if (typeof window !== 'undefined') {
-    const activeFirmId = window.localStorage.getItem('chambers.activeFirmId');
-    if (activeFirmId) config.headers['X-Firm-Id'] = activeFirmId;
+  const activeFirmId = getActiveFirmId();
+  if (activeFirmId) {
+    config.headers['X-Firm-Id'] = activeFirmId;
   }
 
   return config;
 });
 
-export const useApi = () => api;
+export interface DataEnvelope<T> {
+  data: T;
+}
 
 export const clientsApi = {
-  list: () => api.get<ClientRecord[]>('/clients'),
-  create: (data: ClientInput) => api.post<ClientRecord>('/clients', data),
+  list: (filters?: { search?: string; limit?: number; offset?: number }) =>
+    api.get<DataEnvelope<ClientRecord[]>>('/clients', { params: filters }),
+  get: (id: string) => api.get<DataEnvelope<ClientRecord>>(`/clients/${id}`),
+  create: (data: ClientInput) => api.post<DataEnvelope<ClientRecord>>('/clients', data),
   update: (id: string, data: Partial<ClientInput>) =>
-    api.put<ClientRecord>(`/clients/${id}`, data),
-  delete: (id: string) => api.delete<void>(`/clients/${id}`),
+    api.patch<DataEnvelope<ClientRecord>>(`/clients/${id}`, data),
 };
-
-export const casesApi = {
-  list: () => api.get<CaseRecord[]>('/cases'),
-  create: (data: CaseInput) => api.post<CaseRecord>('/cases', data),
-  update: (id: string, data: Partial<CaseInput>) =>
-    api.put<CaseRecord>(`/cases/${id}`, data),
-  delete: (id: string) => api.delete<void>(`/cases/${id}`),
-};
-
-export const chatApi = {
-  sendMessage: (data: { message: string; caseId: string }) =>
-    api.post('/chat', data),
-  getHistory: (caseId: string) =>
-    api.get<ChatMessageRecord[]>(`/chat/${caseId}`),
-};
-
-export interface FirmListResponse {
-  data: FirmRecord[];
-}
 
 export interface FirmCreateResponse {
   data: {
@@ -82,94 +72,80 @@ export interface FirmCreateResponse {
 }
 
 export const firmsApi = {
-  list: () => api.get<FirmListResponse>('/firms'),
-  create: (name: string) =>
-    api.post<FirmCreateResponse>('/firms', { name }),
+  list: () => api.get<DataEnvelope<FirmRecord[]>>('/firms'),
+  create: (name: string) => api.post<FirmCreateResponse>('/firms', { name }),
+  members: () => api.get<DataEnvelope<FirmMemberRecord[]>>('/firms/members'),
+  updateCurrent: (data: FirmUpdateInput) =>
+    api.patch<DataEnvelope<Pick<FirmRecord, 'id' | 'name' | 'slug' | 'timezone' | 'status'>>>(
+      '/firms/current',
+      data,
+    ),
 };
-
-export default api;
-
-
-export interface MatterListResponse {
-  data: MatterListItem[];
-}
-
-export interface MatterTypeListResponse {
-  data: MatterTypeRecord[];
-}
-
-export interface MatterDetailResponse {
-  data: MatterDetailRecord;
-}
 
 export const mattersApi = {
-  list: (filters?: { search?: string; status?: string }) =>
-    api.get<MatterListResponse>('/matters', { params: filters }),
-  types: () => api.get<MatterTypeListResponse>('/matters/types'),
-  get: (id: string) => api.get<MatterDetailResponse>('/matters/' + id),
-  create: (data: MatterInput) => api.post<{ data: { id: string } }>('/matters', data),
+  list: (filters?: { search?: string; status?: string; priority?: string; limit?: number; offset?: number }) =>
+    api.get<DataEnvelope<MatterListItem[]>>('/matters', { params: filters }),
+  types: () => api.get<DataEnvelope<MatterTypeRecord[]>>('/matters/types'),
+  get: (id: string) => api.get<DataEnvelope<MatterDetailRecord>>(`/matters/${id}`),
+  create: (data: MatterInput) => api.post<DataEnvelope<{ id: string }>>('/matters', data),
   update: (id: string, data: MatterUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/matters/' + id, data),
+    api.patch<DataEnvelope<{ id: string }>>(`/matters/${id}`, data),
   addParty: (id: string, data: MatterPartyInput) =>
-    api.post<{ data: { id: string } }>('/matters/' + id + '/parties', data),
+    api.post<DataEnvelope<{ id: string }>>(`/matters/${id}/parties`, data),
 };
 
-
-export interface WorkItemListResponse {
-  data: WorkItemRecord[];
-}
-
-export interface WorkItemDetailResponse {
-  data: WorkItemRecord;
-}
-
-export interface TaskListResponse {
-  data: TaskRecord[];
-}
-
-export interface TaskDetailResponse {
-  data: TaskRecord;
-}
-
 export const workItemsApi = {
-  list: (filters?: { search?: string; status?: string; priority?: string; sourceType?: string }) =>
-    api.get<WorkItemListResponse>('/work-items', { params: filters }),
-  get: (id: string) => api.get<WorkItemDetailResponse>('/work-items/' + id),
-  create: (data: WorkItemInput) =>
-    api.post<{ data: { id: string } }>('/work-items', data),
+  list: (filters?: {
+    search?: string;
+    status?: string;
+    priority?: string;
+    sourceType?: string;
+    matterId?: string;
+    limit?: number;
+    offset?: number;
+  }) => api.get<DataEnvelope<WorkItemRecord[]>>('/work-items', { params: filters }),
+  get: (id: string) => api.get<DataEnvelope<WorkItemRecord>>(`/work-items/${id}`),
+  create: (data: WorkItemInput) => api.post<DataEnvelope<{ id: string }>>('/work-items', data),
   update: (id: string, data: WorkItemUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/work-items/' + id, data),
+    api.patch<DataEnvelope<{ id: string }>>(`/work-items/${id}`, data),
 };
 
 export const tasksApi = {
-  list: (filters?: { search?: string; status?: string; priority?: string; due?: string }) =>
-    api.get<TaskListResponse>('/tasks', { params: filters }),
-  get: (id: string) => api.get<TaskDetailResponse>('/tasks/' + id),
-  create: (data: TaskInput) =>
-    api.post<{ data: { id: string } }>('/tasks', data),
+  list: (filters?: {
+    search?: string;
+    status?: string;
+    priority?: string;
+    due?: string;
+    matterId?: string;
+    limit?: number;
+    offset?: number;
+  }) => api.get<DataEnvelope<TaskRecord[]>>('/tasks', { params: filters }),
+  get: (id: string) => api.get<DataEnvelope<TaskRecord>>(`/tasks/${id}`),
+  create: (data: TaskInput) => api.post<DataEnvelope<{ id: string }>>('/tasks', data),
   update: (id: string, data: TaskUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/tasks/' + id, data),
+    api.patch<DataEnvelope<{ id: string }>>(`/tasks/${id}`, data),
 };
-
-
-export interface DiaryEventListResponse {
-  data: DiaryEventRecord[];
-}
-
-export interface DiaryEventDetailResponse {
-  data: DiaryEventRecord;
-}
 
 export const diaryApi = {
-  list: (filters?: { search?: string; eventType?: string; status?: string; verificationStatus?: string; from?: string; to?: string }) =>
-    api.get<DiaryEventListResponse>('/diary', { params: filters }),
-  get: (id: string) => api.get<DiaryEventDetailResponse>('/diary/' + id),
-  create: (data: DiaryEventInput) =>
-    api.post<{ data: { id: string } }>('/diary', data),
+  list: (filters?: {
+    search?: string;
+    eventType?: string;
+    status?: string;
+    verificationStatus?: string;
+    matterId?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+    offset?: number;
+  }) => api.get<DataEnvelope<DiaryEventRecord[]>>('/diary', { params: filters }),
+  get: (id: string) => api.get<DataEnvelope<DiaryEventRecord>>(`/diary/${id}`),
+  create: (data: DiaryEventInput) => api.post<DataEnvelope<{ id: string }>>('/diary', data),
   update: (id: string, data: DiaryEventUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/diary/' + id, data),
+    api.patch<DataEnvelope<{ id: string }>>(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) =>
-    api.post<{ data: { id: string } }>('/diary/' + id + '/verify', { verificationNote }),
+    api.post<DataEnvelope<{ id: string }>>(`/diary/${id}/verify`, { verificationNote }),
   dispute: (id: string, disputeNote: string) =>
-    api.post<{ data: { id: string } }>('/diary/' + id + '/dispute', { disputeNote }),
+    api.post<DataEnvelope<{ id: string }>>(`/diary/${id}/dispute`, { disputeNote }),
 };
+
+export default api;

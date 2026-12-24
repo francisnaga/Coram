@@ -1,20 +1,30 @@
 import { createClient } from '@supabase/supabase-js';
 
+export const getSupabaseConfig = () => {
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  const anonKey = (
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  )?.trim();
+
+  if (!supabaseUrl || !anonKey) {
+    return null;
+  }
+
+  return { supabaseUrl, anonKey };
+};
+
 /**
  * Build a request-scoped Supabase client that carries the authenticated user's
  * JWT. This keeps RLS active for endpoints that must not use the service role.
  */
 export const createUserSupabaseClient = (accessToken: string) => {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const anonKey =
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !anonKey) {
+  const config = getSupabaseConfig();
+  if (!config) {
     throw new Error('Missing SUPABASE_URL or SUPABASE_ANON_KEY');
   }
 
-  return createClient(supabaseUrl, anonKey, {
+  return createClient(config.supabaseUrl, config.anonKey, {
     db: { schema: 'chambers' },
     auth: {
       autoRefreshToken: false,

@@ -23,6 +23,7 @@ test('all Chambers operational migrations use the isolated schema', () => {
     '002_matter_management.sql',
     '003_work_queue_tasks.sql',
     '004_court_diary.sql',
+    '005_security_and_hardening.sql',
   ]) {
     const sql = migration(name);
     assert.match(sql, /chambers\./, name);

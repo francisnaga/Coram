@@ -1,4 +1,6 @@
-# Chambers OS — Project Documentation
+# Coram — Project Documentation
+
+> **Naming note:** The product and repository were renamed from `Legal-Ai-Assistant` / *Chambers OS* to **Coram**. Historical planning documents retain earlier terminology; the isolated PostgreSQL schema remains `chambers` for migration continuity.
 
 Read these documents in order before implementing major schema or workflow changes.
 

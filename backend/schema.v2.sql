@@ -1,3 +1,9 @@
+-- =============================================================================
+-- DEPRECATED / DO NOT RUN — LEGACY PROTOTYPE SCHEMA (QUARANTINED)
+-- This file targets the shared `public` schema and is superseded by Coram's
+-- isolated `chambers` schema migrations in backend/migrations/001..005.
+-- =============================================================================
+
 -- PHASE 2: Dashboard Expansion Migration
 
 -- 1. Create Clients Table

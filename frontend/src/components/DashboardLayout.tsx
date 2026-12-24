@@ -1,26 +1,36 @@
+'use client';
 
+import { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import Header from './Header';
+import { Sheet, SheetContent } from './ui/sheet';
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <div className="flex h-screen bg-background">
-      {/* Sidebar - Desktop */}
-      <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-72 lg:flex-col">
-        <Sidebar />
-      </div>
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-      {/* Main Content */}
-      <div className="lg:pl-72 flex flex-col flex-1">
-        <Header />
-        <main className="flex-1 overflow-y-auto p-8">
-          <div className="max-w-7xl mx-auto h-full">
-            {children}
-          </div>
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-64 lg:flex-col">
+        <Sidebar />
+      </aside>
+
+      {/* Mobile slide-over navigation drawer */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="p-0">
+          <Sidebar onNavigate={() => setMobileMenuOpen(false)} />
+        </SheetContent>
+      </Sheet>
+
+      {/* Main content area */}
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+          <div className="mx-auto w-full max-w-[1320px]">{children}</div>
         </main>
       </div>
     </div>

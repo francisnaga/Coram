@@ -1,80 +1,124 @@
 import { type Request, type Response } from 'express';
 import { createUserSupabaseClient, getBearerToken } from '../config/userSupabase';
+import { escapeIlikeSearch, getValidParamId, parsePagination, sendDatabaseError } from '../lib/errors';
+import { logger } from '../lib/logger';
 
-const getRequestClient = (req: Request) => {
-  const token = getBearerToken(req.headers.authorization);
-  if (!token) throw new Error('Authenticated session is missing');
-  return createUserSupabaseClient(token);
+const getContext = (req: Request) => {
+  const firmId = req.firm?.id;
+  const token = req.accessToken ?? getBearerToken(req.headers.authorization);
+  if (!firmId || !token) return null;
+  const client = req.supabase ?? createUserSupabaseClient(token);
+  req.supabase = client;
+  return { firmId, client };
 };
 
 export const getClients = async (req: Request, res: Response) => {
-  try {
-    const firmId = req.firm?.id;
-    if (!firmId) return res.status(400).json({ error: 'An active firm is required.' });
+  const context = getContext(req);
+  if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
-    const client = getRequestClient(req);
-    const { data, error } = await client
-      .from('clients')
-      .select('id, firm_id, name, contact_info, created_at')
-      .eq('firm_id', firmId)
-      .order('created_at', { ascending: false });
+  const { from, to } = parsePagination(req.query, 100, 200);
+  let query = context.client
+    .from('clients')
+    .select('id, firm_id, name, contact_info, created_at, updated_at')
+    .eq('firm_id', context.firmId)
+    .order('created_at', { ascending: false })
+    .range(from, to);
 
-    if (error) throw error;
-    return res.json(data ?? []);
-  } catch {
-    return res.status(500).json({ error: 'Unable to load clients.' });
+  if (typeof req.query.search === 'string') {
+    const safeSearch = escapeIlikeSearch(req.query.search);
+    if (safeSearch) {
+      query = query.or(`name.ilike.%${safeSearch}%,contact_info.ilike.%${safeSearch}%`);
+    }
   }
+
+  const { data, error } = await query;
+  if (error) {
+    logger.error('Failed to list clients', { code: error.code, firmId: context.firmId });
+    return sendDatabaseError(res, error, 'Client');
+  }
+
+  return res.json({ data: data ?? [] });
+};
+
+export const getClient = async (req: Request, res: Response) => {
+  const id = getValidParamId(req);
+  if (!id) return res.status(400).json({ error: 'Invalid client identifier.' });
+
+  const context = getContext(req);
+  if (!context) return res.status(400).json({ error: 'An active firm is required.' });
+
+  const { data, error } = await context.client
+    .from('clients')
+    .select('id, firm_id, name, contact_info, created_at, updated_at')
+    .eq('id', id)
+    .eq('firm_id', context.firmId)
+    .maybeSingle();
+
+  if (error) return sendDatabaseError(res, error, 'Client');
+  if (!data) return res.status(404).json({ error: 'Client not found.' });
+  return res.json({ data });
 };
 
 export const createClient = async (req: Request, res: Response) => {
-  try {
-    const firmId = req.firm?.id;
-    const userId = req.auth.userId;
-    if (!firmId) return res.status(400).json({ error: 'An active firm is required.' });
+  const context = getContext(req);
+  if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
-    const client = getRequestClient(req);
-    const { name, contact_info } = req.body;
+  const { name, contact_info } = req.body as { name: string; contact_info?: string };
+  const contactValue =
+    contact_info !== undefined && contact_info.trim() !== '' ? contact_info.trim() : null;
 
-    const { data, error } = await client
-      .from('clients')
-      .insert({
-        firm_id: firmId,
-        user_id: userId,
-        name,
-        contact_info: contact_info ?? null,
-      })
-      .select('id, firm_id, name, contact_info, created_at')
-      .single();
+  const { data, error } = await context.client
+    .from('clients')
+    .insert({
+      firm_id: context.firmId,
+      user_id: req.auth.userId,
+      name: name.trim(),
+      contact_info: contactValue,
+    })
+    .select('id, firm_id, name, contact_info, created_at, updated_at')
+    .single();
 
-    if (error) throw error;
-    return res.status(201).json(data);
-  } catch {
-    return res.status(500).json({ error: 'Unable to create client.' });
+  if (error) {
+    logger.error('Failed to create client', { code: error.code, firmId: context.firmId });
+    return sendDatabaseError(res, error, 'Client');
   }
+
+  return res.status(201).json({ data });
 };
 
 export const updateClient = async (req: Request, res: Response) => {
-  try {
-    const firmId = req.firm?.id;
-    if (!firmId) return res.status(400).json({ error: 'An active firm is required.' });
+  const id = getValidParamId(req);
+  if (!id) return res.status(400).json({ error: 'Invalid client identifier.' });
 
-    const client = getRequestClient(req);
-    const { name, contact_info } = req.body;
+  const context = getContext(req);
+  if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
-    const { data, error } = await client
-      .from('clients')
-      .update({ name, contact_info: contact_info ?? null })
-      .eq('id', req.params.id)
-      .eq('firm_id', firmId)
-      .select('id, firm_id, name, contact_info, created_at')
-      .maybeSingle();
+  const { name, contact_info } = req.body as { name?: string; contact_info?: string | null };
+  const patch: Record<string, string | null> = {};
 
-    if (error) throw error;
-    if (!data) return res.status(404).json({ error: 'Client not found.' });
-    return res.json(data);
-  } catch {
-    return res.status(500).json({ error: 'Unable to update client.' });
+  if (name !== undefined) {
+    patch.name = name.trim();
   }
+  if (contact_info !== undefined) {
+    patch.contact_info =
+      contact_info === null || contact_info.trim() === '' ? null : contact_info.trim();
+  }
+
+  const { data, error } = await context.client
+    .from('clients')
+    .update(patch)
+    .eq('id', id)
+    .eq('firm_id', context.firmId)
+    .select('id, firm_id, name, contact_info, created_at, updated_at')
+    .maybeSingle();
+
+  if (error) {
+    logger.error('Failed to update client', { code: error.code, firmId: context.firmId });
+    return sendDatabaseError(res, error, 'Client');
+  }
+
+  if (!data) return res.status(404).json({ error: 'Client not found.' });
+  return res.json({ data });
 };
 
 /**
@@ -82,6 +126,6 @@ export const updateClient = async (req: Request, res: Response) => {
  */
 export const deleteClient = async (_req: Request, res: Response) => {
   return res.status(409).json({
-    error: 'Client deletion is disabled. Use the archive workflow when available.',
+    error: 'Client deletion is disabled. Legal records are retained for audit continuity.',
   });
 };

@@ -4,6 +4,7 @@ export interface ClientRecord {
   name: string;
   contact_info: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ClientInput {
@@ -11,39 +12,15 @@ export interface ClientInput {
   contact_info?: string;
 }
 
-export interface CaseRecord {
+export interface FirmMemberRecord {
   id: string;
-  client_id: string;
-  title: string;
-  type: string;
-  status: string;
-  created_at: string;
-  clients?: {
-    name: string;
-  } | null;
-}
-
-export interface CaseInput {
-  client_id: string;
-  title: string;
-  type: string;
-  status?: string;
-}
-
-export interface DocumentRecord {
-  id: string;
-  case_id: string | null;
-  filename: string;
-  file_url: string;
-  uploaded_at: string;
-}
-
-export interface ChatMessageRecord {
-  id: string;
-  case_id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  created_at: string;
+  firm_id: string;
+  user_id: string;
+  role: 'principal' | 'lawyer' | 'clerk' | 'administrator' | 'accounts';
+  status: 'invited' | 'active' | 'suspended' | 'revoked';
+  joined_at: string | null;
+  email: string | null;
+  full_name: string | null;
 }
 
 export interface FirmRecord {
@@ -56,9 +33,14 @@ export interface FirmRecord {
     id: string;
     role: 'principal' | 'lawyer' | 'clerk' | 'administrator' | 'accounts';
     status: 'active';
+    joined_at?: string | null;
   };
 }
 
+export interface FirmUpdateInput {
+  name?: string;
+  timezone?: string;
+}
 
 export type MatterStatus = 'open' | 'on_hold' | 'completed' | 'archived';
 export type MatterPriority = 'low' | 'normal' | 'high' | 'urgent';
@@ -158,7 +140,6 @@ export interface MatterPartyInput {
   isPrimary: boolean;
 }
 
-
 export type WorkItemSourceType =
   | 'new_client_request'
   | 'court_notice'
@@ -202,6 +183,7 @@ export interface WorkItemInput {
   description?: string;
   priority: MatterPriority;
   matterId?: string;
+  assignedToMembershipId?: string;
 }
 
 export interface WorkItemUpdateInput {
@@ -255,7 +237,6 @@ export interface TaskUpdateInput {
   dueAt?: string;
   assignedToMembershipId?: string;
 }
-
 
 export type DiaryEventType = 'hearing' | 'filing_deadline' | 'appointment' | 'meeting' | 'follow_up' | 'other';
 export type DiaryEventStatus = 'scheduled' | 'completed' | 'cancelled';

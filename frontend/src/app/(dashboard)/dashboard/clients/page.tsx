@@ -1,125 +1,298 @@
-
 'use client';
 
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, Search, Users } from 'lucide-react';
+import { toast } from 'sonner';
 import { clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, UserPlus } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { getErrorMessage } from '@/lib/errors';
+import { formatDate } from '@/lib/format';
+import type { ClientInput, ClientRecord } from '@/types/api';
 
 export default function ClientsPage() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [formData, setFormData] = useState({ name: '', contact_info: '' });
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
+  const [form, setForm] = useState<ClientInput>({ name: '', contact_info: '' });
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const { data: clients, isLoading } = useQuery({
+  const clientsQuery = useQuery({
     queryKey: ['clients'],
-    queryFn: clientsApi.list
+    queryFn: async () => (await clientsApi.list()).data.data,
   });
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['clients'] });
+    await queryClient.invalidateQueries({ queryKey: ['matters'] });
+  };
 
   const createMutation = useMutation({
-    mutationFn: clientsApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      setIsModalOpen(false);
-      setFormData({ name: '', contact_info: '' });
-    }
+    mutationFn: (payload: ClientInput) => clientsApi.create(payload),
+    onSuccess: async () => {
+      await refresh();
+      setDialogOpen(false);
+      setForm({ name: '', contact_info: '' });
+      toast.success('Client added to register');
+    },
+    onError: (err) => setFormError(getErrorMessage(err)),
   });
 
-  const filteredClients = clients?.data?.filter((c) => 
-    c.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<ClientInput> }) =>
+      clientsApi.update(id, data),
+    onSuccess: async () => {
+      await refresh();
+      setDialogOpen(false);
+      setEditingClient(null);
+      setForm({ name: '', contact_info: '' });
+      toast.success('Client record updated');
+    },
+    onError: (err) => setFormError(getErrorMessage(err)),
+  });
+
+  const openCreate = () => {
+    setEditingClient(null);
+    setForm({ name: '', contact_info: '' });
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openEdit = (client: ClientRecord) => {
+    setEditingClient(client);
+    setForm({ name: client.name, contact_info: client.contact_info || '' });
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFormError(null);
+    const trimmedName = form.name.trim();
+    if (trimmedName.length < 2) {
+      setFormError('Client name must be at least 2 characters.');
+      return;
+    }
+
+    const payload: ClientInput = {
+      name: trimmedName,
+      ...(form.contact_info !== undefined ? { contact_info: form.contact_info.trim() } : {}),
+    };
+
+    if (editingClient) {
+      updateMutation.mutate({ id: editingClient.id, data: payload });
+    } else {
+      createMutation.mutate(payload);
+    }
+  };
+
+  const clients = clientsQuery.data ?? [];
+  const filtered = clients.filter((client) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      client.name.toLowerCase().includes(q) ||
+      (client.contact_info?.toLowerCase().includes(q) ?? false)
+    );
+  });
+
+  const isPending = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
+    <div className="space-y-7">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">Clients</h1>
-          <p className="text-muted-foreground">Manage your legal clients and their information.</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brass">
+            Practice
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            Clients
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Searchable register of individuals and organisations represented by your chambers.
+          </p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="gap-2">
-          <UserPlus className="h-4 w-4" /> Add Client
+        <Button onClick={openCreate}>
+          <Plus className="h-4 w-4" /> Add client
         </Button>
-      </div>
+      </header>
 
-      <div className="flex items-center gap-4 bg-white/5 p-4 rounded-xl border border-white/5">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search clients..." 
-            className="pl-9 bg-black/20 border-white/10"
+      <section className="rounded-xl border border-border bg-card p-3 shadow-xs">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search by client name or contact details"
+            aria-label="Search clients"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
+            className="pl-9"
           />
         </div>
-      </div>
+      </section>
 
-      <div className="glass-panel rounded-xl overflow-hidden border-white/5">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="bg-white/5 border-b border-white/5">
-              <th className="p-4 text-sm font-semibold text-white">Name</th>
-              <th className="p-4 text-sm font-semibold text-white">Contact Info</th>
-              <th className="p-4 text-sm font-semibold text-white">Created At</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/5">
-            {isLoading ? (
-              <tr><td colSpan={3} className="p-8 text-center text-muted-foreground">Loading clients...</td></tr>
-            ) : filteredClients?.map((client) => (
-              <tr key={client.id} className="hover:bg-white/5 transition-colors">
-                <td className="p-4 text-sm text-white font-medium">{client.name}</td>
-                <td className="p-4 text-sm text-muted-foreground">{client.contact_info || 'N/A'}</td>
-                <td className="p-4 text-sm text-muted-foreground">{new Date(client.created_at).toLocaleDateString()}</td>
-              </tr>
-            ))}
-            {filteredClients?.length === 0 && (
-              <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">No clients found.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Manual Modal Implementation for Add Client */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="glass-panel w-full max-w-md p-8 rounded-2xl border border-white/10 animate-in fade-in zoom-in duration-200">
-            <h2 className="text-xl font-bold text-white mb-6">Add New Client</h2>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Name</label>
-                <Input 
-                  placeholder="John Doe" 
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="bg-black/20 border-white/10 h-11"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Contact Info</label>
-                <Input 
-                  placeholder="email@example.com, phone, etc." 
-                  value={formData.contact_info}
-                  onChange={(e) => setFormData({ ...formData, contact_info: e.target.value })}
-                  className="bg-black/20 border-white/10 h-11"
-                />
-              </div>
-            </div>
-            <div className="flex gap-3 mt-8">
-              <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="flex-1">Cancel</Button>
-              <Button 
-                onClick={() => createMutation.mutate(formData)} 
-                disabled={!formData.name || createMutation.isPending}
-                className="flex-1"
-              >
-                {createMutation.isPending ? 'Saving...' : 'Create Client'}
-              </Button>
-            </div>
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Client register</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+              {filtered.length} {filtered.length === 1 ? 'client' : 'clients'} visible to your account
+            </p>
           </div>
+          <Users className="h-4 w-4 text-muted-foreground" />
         </div>
-      )}
+
+        {clientsQuery.isLoading ? (
+          <div className="space-y-3 p-6">
+            {[0, 1, 2, 3].map((item) => (
+              <Skeleton key={item} className="h-12 rounded-lg" />
+            ))}
+          </div>
+        ) : clientsQuery.isError ? (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-semibold text-foreground">Clients could not be loaded</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {getErrorMessage(clientsQuery.error)}
+            </p>
+            <Button variant="outline" size="sm" className="mt-4" onClick={() => void clientsQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <Users className="mx-auto h-7 w-7 text-muted-foreground/70" />
+            <h3 className="mt-3 text-sm font-semibold text-foreground">
+              {search ? 'No matching clients' : 'No clients recorded yet'}
+            </h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted-foreground">
+              {search
+                ? 'Try a different search term.'
+                : 'Add a client before linking them as a primary party on a new matter.'}
+            </p>
+            {!search && (
+              <Button size="sm" className="mt-4" onClick={openCreate}>
+                <Plus className="h-4 w-4" /> Add first client
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left">
+              <thead>
+                <tr className="border-b border-border bg-muted/35">
+                  <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Name
+                  </th>
+                  <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Contact details
+                  </th>
+                  <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Added
+                  </th>
+                  <th className="px-6 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filtered.map((client) => (
+                  <tr key={client.id} className="transition-colors hover:bg-muted/25">
+                    <td className="px-6 py-3.5 text-sm font-medium text-foreground">
+                      {client.name}
+                    </td>
+                    <td className="px-6 py-3.5 text-sm text-muted-foreground">
+                      {client.contact_info || '—'}
+                    </td>
+                    <td className="px-6 py-3.5 text-sm text-muted-foreground tabular-nums">
+                      {formatDate(client.created_at)}
+                    </td>
+                    <td className="px-6 py-3.5 text-right">
+                      <Button variant="ghost" size="sm" onClick={() => openEdit(client)}>
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingClient ? 'Edit client' : 'Add new client'}</DialogTitle>
+            <DialogDescription>
+              Client records are retained for audit continuity and cannot be hard-deleted.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit}>
+            <div className="space-y-4 px-6 py-5">
+              <div className="space-y-2">
+                <label htmlFor="client-name" className="text-sm font-medium text-foreground">
+                  Full name or organisation
+                </label>
+                <Input
+                  id="client-name"
+                  placeholder="e.g. Chidi Okonkwo & Sons Ltd"
+                  value={form.name}
+                  onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                  minLength={2}
+                  maxLength={180}
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="client-contact" className="text-sm font-medium text-foreground">
+                  Contact details <span className="font-normal text-muted-foreground">(optional)</span>
+                </label>
+                <Input
+                  id="client-contact"
+                  placeholder="Phone, email or office address"
+                  value={form.contact_info || ''}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, contact_info: event.target.value }))
+                  }
+                  maxLength={500}
+                />
+              </div>
+              {formError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                >
+                  {formError}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDialogOpen(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending ? 'Saving…' : editingClient ? 'Save changes' : 'Add client'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

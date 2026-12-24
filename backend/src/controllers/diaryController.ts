@@ -1,29 +1,20 @@
 import { type Request, type Response } from 'express';
 import { createUserSupabaseClient, getBearerToken } from '../config/userSupabase';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const getValidId = (req: Request): string | null => {
-  const value = req.params.id;
-  return typeof value === 'string' && UUID_PATTERN.test(value) ? value : null;
-};
+import {
+  escapeIlikeSearch,
+  getValidParamId,
+  isValidUuid,
+  parsePagination,
+  sendDatabaseError,
+} from '../lib/errors';
 
 const getContext = (req: Request) => {
   const firmId = req.firm?.id;
-  const token = getBearerToken(req.headers.authorization);
+  const token = req.accessToken ?? getBearerToken(req.headers.authorization);
   if (!firmId || !token) return null;
-  return { firmId, client: createUserSupabaseClient(token) };
-};
-
-const sendDatabaseError = (res: Response, error: { code?: string; message?: string }) => {
-  if (error.code === '42501') {
-    return res.status(403).json({ error: 'You are not authorised to perform this action.' });
-  }
-  if (['22023', '23503', '23505', '23514'].includes(error.code ?? '')) {
-    return res.status(400).json({ error: error.message || 'The diary event request is invalid.' });
-  }
-  if (error.code === 'P0002') return res.status(404).json({ error: 'Diary event not found.' });
-  return res.status(500).json({ error: 'The diary operation could not be completed.' });
+  const client = req.supabase ?? createUserSupabaseClient(token);
+  req.supabase = client;
+  return { firmId, client };
 };
 
 const validDate = (value: unknown): value is string =>
@@ -33,11 +24,13 @@ export const listDiaryEvents = async (req: Request, res: Response) => {
   const context = getContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
 
+  const { from: rangeFrom, to: rangeTo } = parsePagination(req.query, 100, 200);
   let query = context.client
     .from('diary_events')
-    .select('id, event_type, title, description, starts_at, ends_at, all_day, timezone, location, source_type, source_reference, source_note, status, verification_status, assigned_to_membership_id, created_by_membership_id, matter_id, matters(id, reference, title, matter_assignments(membership_id, access_level, revoked_at))')
+    .select('id, event_type, title, description, starts_at, ends_at, all_day, timezone, location, source_type, source_reference, source_note, status, verification_status, assigned_to_membership_id, created_by_membership_id, verified_by_membership_id, verified_at, verification_note, matter_id, matters(id, reference, title, matter_assignments(membership_id, access_level, revoked_at))')
     .eq('firm_id', context.firmId)
-    .order('starts_at', { ascending: true });
+    .order('starts_at', { ascending: true })
+    .range(rangeFrom, rangeTo);
 
   const eventType = typeof req.query.eventType === 'string' ? req.query.eventType : undefined;
   if (eventType && ['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up', 'other'].includes(eventType)) {
@@ -54,6 +47,13 @@ export const listDiaryEvents = async (req: Request, res: Response) => {
     query = query.eq('verification_status', verificationStatus);
   }
 
+  if (typeof req.query.matterId === 'string') {
+    if (!isValidUuid(req.query.matterId)) {
+      return res.status(400).json({ error: 'Invalid matter filter identifier.' });
+    }
+    query = query.eq('matter_id', req.query.matterId);
+  }
+
   const from = req.query.from;
   if (from !== undefined) {
     if (!validDate(from)) return res.status(400).json({ error: 'Invalid start of diary range.' });
@@ -66,19 +66,20 @@ export const listDiaryEvents = async (req: Request, res: Response) => {
     query = query.lte('starts_at', to);
   }
 
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
-  if (search) {
-    const safeSearch = search.replace(/[,%()]/g, ' ');
-    query = query.ilike('title', '%' + safeSearch + '%');
+  if (typeof req.query.search === 'string') {
+    const safeSearch = escapeIlikeSearch(req.query.search);
+    if (safeSearch) {
+      query = query.ilike('title', `%${safeSearch}%`);
+    }
   }
 
   const { data, error } = await query;
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   return res.json({ data: data ?? [] });
 };
 
 export const getDiaryEvent = async (req: Request, res: Response) => {
-  const id = getValidId(req);
+  const id = getValidParamId(req);
   if (!id) return res.status(400).json({ error: 'Invalid diary event identifier.' });
   const context = getContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
@@ -88,9 +89,11 @@ export const getDiaryEvent = async (req: Request, res: Response) => {
     .select('id, firm_id, matter_id, event_type, title, description, starts_at, ends_at, all_day, timezone, location, source_type, source_reference, source_note, status, verification_status, assigned_to_membership_id, created_by_membership_id, verified_by_membership_id, verified_at, verification_note, created_at, updated_at, matters(id, reference, title), diary_event_activity(id, action, summary, metadata, created_at)')
     .eq('firm_id', context.firmId)
     .eq('id', id)
+    .order('created_at', { referencedTable: 'diary_event_activity', ascending: false })
+    .limit(50, { referencedTable: 'diary_event_activity' })
     .maybeSingle();
 
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   if (!data) return res.status(404).json({ error: 'Diary event not found.' });
   return res.json({ data });
 };
@@ -121,13 +124,13 @@ export const createDiaryEvent = async (req: Request, res: Response) => {
     p_assigned_to_membership_id: assignedToMembershipId ?? null,
   });
 
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   if (typeof data !== 'string') return res.status(500).json({ error: 'Diary event creation returned an invalid result.' });
   return res.status(201).json({ data: { id: data } });
 };
 
 export const updateDiaryEvent = async (req: Request, res: Response) => {
-  const id = getValidId(req);
+  const id = getValidParamId(req);
   if (!id) return res.status(400).json({ error: 'Invalid diary event identifier.' });
   const context = getContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
@@ -147,13 +150,13 @@ export const updateDiaryEvent = async (req: Request, res: Response) => {
     p_source_note: sourceNote ?? null,
   });
 
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   if (typeof data !== 'string') return res.status(404).json({ error: 'Diary event not found.' });
   return res.json({ data: { id: data } });
 };
 
 export const verifyDiaryEvent = async (req: Request, res: Response) => {
-  const id = getValidId(req);
+  const id = getValidParamId(req);
   if (!id) return res.status(400).json({ error: 'Invalid diary event identifier.' });
   const context = getContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
@@ -164,13 +167,13 @@ export const verifyDiaryEvent = async (req: Request, res: Response) => {
     p_verification_note: req.body.verificationNote,
   });
 
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   if (typeof data !== 'string') return res.status(404).json({ error: 'Diary event not found.' });
   return res.json({ data: { id: data } });
 };
 
 export const disputeDiaryEvent = async (req: Request, res: Response) => {
-  const id = getValidId(req);
+  const id = getValidParamId(req);
   if (!id) return res.status(400).json({ error: 'Invalid diary event identifier.' });
   const context = getContext(req);
   if (!context) return res.status(400).json({ error: 'An active firm is required.' });
@@ -181,7 +184,7 @@ export const disputeDiaryEvent = async (req: Request, res: Response) => {
     p_dispute_note: req.body.disputeNote,
   });
 
-  if (error) return sendDatabaseError(res, error);
+  if (error) return sendDatabaseError(res, error, 'Diary event');
   if (typeof data !== 'string') return res.status(404).json({ error: 'Diary event not found.' });
   return res.json({ data: { id: data } });
 };

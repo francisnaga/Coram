@@ -1,29 +1,36 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import axios from 'axios';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Building2, Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Building2,
+  Loader2,
+  LogOut,
+  Plus,
+  ShieldCheck,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { CoramLogo } from '@/components/brand/CoramLogo';
 import { firmsApi } from '@/lib/api';
+import { createClient } from '@/lib/supabase';
+import { clearActiveFirmId, setActiveFirmId } from '@/lib/activeFirm';
+import { getErrorMessage } from '@/lib/errors';
+import { roleLabels } from '@/lib/format';
 import type { FirmRecord } from '@/types/api';
 
-type WorkspaceState = 'loading' | 'create' | 'multiple' | 'error';
-
-const getApiError = (error: unknown) => {
-  if (axios.isAxiosError<{ error?: string }>(error)) {
-    return error.response?.data?.error || error.message;
-  }
-  return error instanceof Error ? error.message : 'An unexpected error occurred.';
-};
+type WorkspaceState = 'loading' | 'create' | 'select' | 'error';
 
 export default function WorkspacePage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [state, setState] = useState<WorkspaceState>('loading');
   const [firms, setFirms] = useState<FirmRecord[]>([]);
   const [firmName, setFirmName] = useState('');
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,24 +42,24 @@ export default function WorkspacePage() {
         const response = await firmsApi.list();
         if (!mounted) return;
 
-        const availableFirms = response.data.data;
-        setFirms(availableFirms);
+        const available = response.data.data;
+        setFirms(available);
 
-        if (availableFirms.length === 1) {
-          window.localStorage.setItem('chambers.activeFirmId', availableFirms[0].id);
+        if (available.length === 1) {
+          setActiveFirmId(available[0].id);
           router.replace('/dashboard');
           return;
         }
 
-        if (availableFirms.length > 1) {
-          setState('multiple');
+        if (available.length > 1) {
+          setState('select');
           return;
         }
 
         setState('create');
       } catch (loadError) {
         if (!mounted) return;
-        setError(getApiError(loadError));
+        setError(getErrorMessage(loadError, 'Unable to load your workspaces.'));
         setState('error');
       }
     };
@@ -64,6 +71,13 @@ export default function WorkspacePage() {
     };
   }, [router]);
 
+  const enterWorkspace = (firmId: string) => {
+    setActiveFirmId(firmId);
+    queryClient.clear();
+    router.replace('/dashboard');
+    router.refresh();
+  };
+
   const handleCreateWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (firmName.trim().length < 2 || isCreating) return;
@@ -73,57 +87,67 @@ export default function WorkspacePage() {
 
     try {
       const response = await firmsApi.create(firmName.trim());
-      const firmId = response.data.data.id;
-      window.localStorage.setItem('chambers.activeFirmId', firmId);
-      router.replace('/dashboard');
-      router.refresh();
+      enterWorkspace(response.data.data.id);
     } catch (createError) {
-      setError(getApiError(createError));
+      setError(getErrorMessage(createError, 'Unable to create workspace.'));
     } finally {
       setIsCreating(false);
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      await createClient().auth.signOut();
+    } finally {
+      clearActiveFirmId();
+      queryClient.clear();
+      router.replace('/auth');
+      router.refresh();
+    }
+  };
+
   if (state === 'loading') {
     return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6">
+        <CoramLogo markClassName="h-6 w-6" />
+        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Checking your firm workspace...
+          Opening your workspace…
         </div>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-5 py-12">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 py-12">
       <section className="w-full max-w-xl">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-            <Building2 className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-foreground">Chambers workspace</p>
-            <p className="text-xs text-muted-foreground">Firm setup</p>
-          </div>
+        <div className="mb-8 flex items-center justify-between">
+          <CoramLogo markClassName="h-6 w-6" />
+          <Button variant="ghost" size="sm" onClick={handleSignOut} className="text-muted-foreground">
+            <LogOut className="h-4 w-4" /> Sign out
+          </Button>
         </div>
 
-        {state === 'create' && (
-          <div className="space-y-7">
-            <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Initial setup</p>
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        {(state === 'create' || (state === 'select' && showCreateForm)) && (
+          <div className="space-y-6 rounded-2xl border border-border bg-card p-7 shadow-xs sm:p-8">
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brass">
+                Firm setup
+              </p>
+              <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
                 Create your firm workspace
               </h1>
-              <p className="max-w-lg text-sm leading-6 text-muted-foreground">
-                This workspace will hold your firm&apos;s clients, matters, staff activity and office records.
-                You will be its principal administrator.
+              <p className="text-sm leading-6 text-muted-foreground">
+                Your workspace keeps your firm&apos;s clients, matters, work queue and court diary
+                strictly isolated. You will be added as its Principal.
               </p>
             </div>
 
-            <form onSubmit={handleCreateWorkspace} className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <form onSubmit={handleCreateWorkspace} className="space-y-5">
               <div className="space-y-2">
-                <label htmlFor="firm-name" className="text-sm font-medium text-foreground">Firm or chambers name</label>
+                <label htmlFor="firm-name" className="text-sm font-medium text-foreground">
+                  Firm or chambers name
+                </label>
                 <Input
                   id="firm-name"
                   value={firmName}
@@ -133,71 +157,145 @@ export default function WorkspacePage() {
                   maxLength={120}
                   minLength={2}
                   required
+                  autoFocus
                   className="h-11"
                 />
-                <p className="text-xs text-muted-foreground">You can update the display name later.</p>
+                <p className="text-xs text-muted-foreground">
+                  You can update the display name and timezone anytime in Settings.
+                </p>
               </div>
 
               {error && (
-                <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+                >
                   {error}
                 </p>
               )}
 
-              <Button type="submit" className="w-full" disabled={isCreating || firmName.trim().length < 2}>
-                {isCreating ? (
-                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating workspace</>
-                ) : (
-                  <>Create workspace <ArrowRight className="ml-2 h-4 w-4" /></>
+              <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+                {state === 'select' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setShowCreateForm(false);
+                      setError(null);
+                    }}
+                  >
+                    Back to workspaces
+                  </Button>
                 )}
-              </Button>
+                <Button
+                  type="submit"
+                  className={state === 'create' ? 'w-full' : ''}
+                  disabled={isCreating || firmName.trim().length < 2}
+                >
+                  {isCreating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Creating workspace…
+                    </>
+                  ) : (
+                    <>
+                      Create workspace <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
             </form>
 
-            <div className="flex items-start gap-3 text-xs leading-5 text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <p>Workspace membership is verified by the server. Creating a workspace does not automatically grant access to another firm&apos;s records.</p>
+            <div className="flex items-start gap-2.5 border-t border-border pt-5 text-xs leading-5 text-muted-foreground">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brass" />
+              <p>
+                Workspace membership is verified on the server for every request. Creating a
+                workspace never grants access to another firm&apos;s records.
+              </p>
             </div>
           </div>
         )}
 
-        {state === 'multiple' && (
-          <div className="space-y-5 rounded-2xl border border-border bg-card p-6">
+        {state === 'select' && !showCreateForm && (
+          <div className="space-y-6 rounded-2xl border border-border bg-card p-7 shadow-xs sm:p-8">
             <div className="space-y-2">
-              <h1 className="text-2xl font-semibold text-foreground">Multiple workspaces found</h1>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brass">
+                Workspaces
+              </p>
+              <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
+                Select a firm workspace
+              </h1>
               <p className="text-sm leading-6 text-muted-foreground">
-                This build does not yet support safely switching between firms. The matter and document APIs
-                must enforce firm and matter-level permissions before multi-firm switching is enabled.
+                Switching clears cached records immediately so each firm stays cleanly separated.
               </p>
             </div>
-            <div className="space-y-2">
+
+            <div className="space-y-2.5">
               {firms.map((firm) => (
-                <div key={firm.id} className="rounded-lg border border-border px-4 py-3">
-                  <p className="text-sm font-medium text-foreground">{firm.name}</p>
-                  <p className="text-xs text-muted-foreground">{firm.membership.role}</p>
-                </div>
+                <button
+                  key={firm.id}
+                  type="button"
+                  onClick={() => enterWorkspace(firm.id)}
+                  className="group flex w-full items-center justify-between gap-4 rounded-xl border border-border bg-background px-4 py-3.5 text-left transition-colors hover:border-brass/50 hover:bg-muted/40"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground">
+                      <Building2 className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-foreground">{firm.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{firm.timezone}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <Badge variant="outline">{roleLabels[firm.membership.role]}</Badge>
+                    <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                  </div>
+                </button>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Sign out and use the account associated with the workspace you need, or contact the workspace administrator.</p>
-            <Button asChild variant="outline" className="w-full">
-              <Link href="/auth">Return to sign in</Link>
-            </Button>
+
+            <div className="border-t border-border pt-5">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  setShowCreateForm(true);
+                  setError(null);
+                }}
+              >
+                <Plus className="h-4 w-4" /> Create another workspace
+              </Button>
+            </div>
           </div>
         )}
 
         {state === 'error' && (
-          <div className="space-y-5 rounded-2xl border border-border bg-card p-6">
+          <div className="space-y-5 rounded-2xl border border-border bg-card p-7 shadow-xs sm:p-8">
             <div className="space-y-2">
-              <h1 className="text-2xl font-semibold text-foreground">Workspace could not be loaded</h1>
+              <h1 className="font-serif text-2xl font-semibold text-foreground">
+                Workspace could not be loaded
+              </h1>
               <p className="text-sm leading-6 text-muted-foreground">
-                Check your session and API configuration. The firm foundation migration must also be applied
-                to the connected database before workspace setup is available.
+                We couldn&apos;t connect to your workspace list. Check your session or try again in
+                a moment.
               </p>
             </div>
-            {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-            <Button onClick={() => window.location.reload()} className="w-full">Try again</Button>
-            <Button asChild variant="outline" className="w-full">
-              <Link href="/auth">Return to sign in</Link>
-            </Button>
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <Button onClick={() => window.location.reload()} className="flex-1">
+                Try again
+              </Button>
+              <Button variant="outline" onClick={handleSignOut} className="flex-1">
+                Sign out
+              </Button>
+            </div>
           </div>
         )}
       </section>
