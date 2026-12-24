@@ -2,10 +2,7 @@
 import express, { NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import uploadRoutes from './routes/uploadRoutes';
-import chatRoutes from './routes/chatRoutes';
 import clientRoutes from './routes/clientRoutes';
-import caseRoutes from './routes/caseRoutes';
 import firmRoutes from './routes/firmRoutes';
 import matterRoutes from './routes/matterRoutes';
 import workItemRoutes from './routes/workItemRoutes';
@@ -65,10 +62,10 @@ const limiter = rateLimit({
 import type { Request, Response } from 'express';
 
 // Routes
-app.use('/api/upload', uploadRoutes); 
-app.use('/api/chat', chatRoutes); 
 app.use('/api/clients', clientRoutes);
-app.use('/api/cases', caseRoutes);
+app.use(['/api/cases', '/api/chat', '/api/upload'], (_req, res) => {
+  res.status(410).json({ error: 'This legacy feature is disabled until firm-scoped data access and private document storage are implemented.' });
+});
 app.use('/api/firms', firmRoutes);
 app.use('/api/matters', matterRoutes);
 app.use('/api/work-items', workItemRoutes);

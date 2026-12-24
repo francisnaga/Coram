@@ -11,7 +11,6 @@ import {
   ClipboardList,
   ListTodo, 
   FileText, 
-  MessageSquare, 
   LayoutDashboard,
   Settings,
   Scale
@@ -25,7 +24,6 @@ const navigation = [
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Documents', href: '/dashboard/documents', icon: FileText },
-  { name: 'Legal Chat', href: '/dashboard/chat', icon: MessageSquare },
 ];
 
 export function Sidebar() {
