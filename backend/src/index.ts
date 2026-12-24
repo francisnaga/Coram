@@ -10,6 +10,7 @@ import firmRoutes from './routes/firmRoutes';
 import matterRoutes from './routes/matterRoutes';
 import workItemRoutes from './routes/workItemRoutes';
 import taskRoutes from './routes/taskRoutes';
+import diaryRoutes from './routes/diaryRoutes';
 import { requireAuth } from './middleware/auth';
 
 dotenv.config();
@@ -62,6 +63,7 @@ app.use('/api/firms', firmRoutes);
 app.use('/api/matters', matterRoutes);
 app.use('/api/work-items', workItemRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/diary', diaryRoutes);
 
 app.get('/', (req: Request, res: Response) => {
   res.send('Legal AI Assistant Backend is running');
