@@ -19,6 +19,9 @@ import type {
   TaskInput,
   TaskRecord,
   TaskUpdateInput,
+  DiaryEventInput,
+  DiaryEventRecord,
+  DiaryEventUpdateInput,
 } from '@/types/api';
 
 const api = axios.create({
@@ -146,4 +149,27 @@ export const tasksApi = {
     api.post<{ data: { id: string } }>('/tasks', data),
   update: (id: string, data: TaskUpdateInput) =>
     api.patch<{ data: { id: string } }>('/tasks/' + id, data),
+};
+
+
+export interface DiaryEventListResponse {
+  data: DiaryEventRecord[];
+}
+
+export interface DiaryEventDetailResponse {
+  data: DiaryEventRecord;
+}
+
+export const diaryApi = {
+  list: (filters?: { search?: string; eventType?: string; status?: string; verificationStatus?: string; from?: string; to?: string }) =>
+    api.get<DiaryEventListResponse>('/diary', { params: filters }),
+  get: (id: string) => api.get<DiaryEventDetailResponse>('/diary/' + id),
+  create: (data: DiaryEventInput) =>
+    api.post<{ data: { id: string } }>('/diary', data),
+  update: (id: string, data: DiaryEventUpdateInput) =>
+    api.patch<{ data: { id: string } }>('/diary/' + id, data),
+  verify: (id: string, verificationNote: string) =>
+    api.post<{ data: { id: string } }>('/diary/' + id + '/verify', { verificationNote }),
+  dispute: (id: string, disputeNote: string) =>
+    api.post<{ data: { id: string } }>('/diary/' + id + '/dispute', { disputeNote }),
 };
