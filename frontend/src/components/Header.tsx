@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { Button } from './ui/button';
 import { useRouter } from 'next/navigation';
@@ -11,24 +11,31 @@ import { Scale } from 'lucide-react';
 export default function Header() {
   const [user, setUser] = useState<User | null>(null);
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
+    // Create the browser client after hydration so static prerendering
+    // does not require deployment-time Supabase credentials.
+    const supabase = createClient();
+    let mounted = true;
+
     const getUser = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      setUser(session?.user ?? null);
+      if (mounted) setUser(session?.user ?? null);
     };
-    getUser();
+    void getUser();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      if (mounted) setUser(session?.user ?? null);
     });
 
-    return () => subscription.unsubscribe();
-  }, [supabase]);
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await createClient().auth.signOut();
     router.refresh();
   };
 
