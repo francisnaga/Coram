@@ -86,7 +86,7 @@ export default function WorkQueuePage() {
 
   const filters = useMemo(() => ({
     search: search.trim() || undefined,
-    status: status === 'all' ? undefined : status === 'active' ? 'new' : status,
+    status: status === 'all' ? undefined : status,
     sourceType: sourceType === 'all' ? undefined : sourceType,
   }), [search, status, sourceType]);
 
