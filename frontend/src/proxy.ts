@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet, headers) {
+        setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
@@ -22,18 +22,14 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);
           });
-
-          Object.entries(headers).forEach(([key, value]) => {
-            response.headers.set(key, value);
-          });
         },
       },
     }
   );
 
   // Validate the signed-in user's claims and refresh cookies when required.
-  const { data: { claims }, error } = await supabase.auth.getClaims();
-  const isAuthenticated = Boolean(claims?.sub) && !error;
+  const { data, error } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(data?.claims?.sub) && !error;
   const url = request.nextUrl;
 
   if (!isAuthenticated && url.pathname.startsWith('/dashboard')) {
