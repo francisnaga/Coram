@@ -90,7 +90,7 @@ export default function UploadSection({ caseId }: { caseId: string }) {
             </>
           ) : uploadMutation.isSuccess ? (
              <>
-               <CheckCircle className="mr-2 h-5 w-5" /> Documents Secured
+               <CheckCircle className="mr-2 h-5 w-5" /> Processing Complete
              </>
           ) : (
             'Process Document'
@@ -99,7 +99,7 @@ export default function UploadSection({ caseId }: { caseId: string }) {
         {uploadMutation.isError && (
           <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
               <p className="text-sm text-destructive text-center flex items-center justify-center gap-2">
-                <span>⚠️</span> {(uploadMutation.error as any).response?.data?.error || 'Upload failed'}
+                <span>⚠️</span> {uploadMutation.error instanceof Error ? uploadMutation.error.message : 'Upload failed'}
               </p>
           </div>
         )}
