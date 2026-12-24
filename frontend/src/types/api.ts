@@ -52,6 +52,7 @@ export interface FirmRecord {
   timezone: string;
   status: 'active' | 'suspended' | 'archived';
   membership: {
+    id: string;
     role: 'principal' | 'lawyer' | 'clerk' | 'administrator' | 'accounts';
     status: 'active';
   };
