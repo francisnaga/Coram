@@ -59,17 +59,12 @@ export const createFirm = async (req: Request, res: Response) => {
       throw new Error('Firm creation did not return a valid workspace ID');
     }
 
-    const { data: firm, error: readError } = await client
-      .from('firms')
-      .select('id, name, slug, timezone, status')
-      .eq('id', firmId)
-      .single();
-
-    if (readError) throw readError;
-
+    // The RPC commits firm + principal membership atomically. Return the
+    // durable identifier even if a subsequent read is temporarily unavailable.
     res.status(201).json({
       data: {
-        ...firm,
+        id: firmId,
+        name,
         membership: {
           role: 'principal',
           status: 'active',
