@@ -298,7 +298,7 @@ export default function DiaryPage() {
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Agenda</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{events.length} events visible to your account · Times shown in each event's firm timezone</p>
+            <p className="mt-1 text-xs text-muted-foreground">{events.length} events visible to your account · Times shown in each event&apos;s firm timezone</p>
           </div>
           <CalendarDays className="h-5 w-5 text-muted-foreground" />
         </div>
