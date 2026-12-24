@@ -12,8 +12,6 @@ import { Button } from '@/components/ui/button';
 
 export default function DocumentsPage() {
   const [selectedCaseId, setSelectedCaseId] = useState('');
-  const supabase = createClient();
-
   const { data: cases } = useQuery({
     queryKey: ['cases'],
     queryFn: casesApi.list
@@ -23,6 +21,7 @@ export default function DocumentsPage() {
     queryKey: ['documents', selectedCaseId],
     queryFn: async () => {
       if (!selectedCaseId) return [];
+      const supabase = createClient();
       const { data, error } = await supabase
         .from('documents')
         .select('*')
