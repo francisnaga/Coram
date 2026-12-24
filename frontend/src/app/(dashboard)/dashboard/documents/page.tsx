@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { casesApi } from '@/lib/api';
 import { createClient } from '@/lib/supabase';
 import UploadSection from '@/components/UploadSection';
-import { FileText, Download, Trash2, ExternalLink } from 'lucide-react';
+import { FileText, Download } from 'lucide-react';
+import type { DocumentRecord } from '@/types/api';
 import { Button } from '@/components/ui/button';
 
 export default function DocumentsPage() {
@@ -18,7 +19,7 @@ export default function DocumentsPage() {
     queryFn: casesApi.list
   });
 
-  const { data: documents, isLoading } = useQuery({
+  const { data: documents, isLoading } = useQuery<DocumentRecord[]>({
     queryKey: ['documents', selectedCaseId],
     queryFn: async () => {
       if (!selectedCaseId) return [];
@@ -27,7 +28,7 @@ export default function DocumentsPage() {
         .select('*')
         .eq('case_id', selectedCaseId);
       if (error) throw error;
-      return data;
+      return (data ?? []) as DocumentRecord[];
     },
     enabled: !!selectedCaseId
   });
@@ -36,7 +37,8 @@ export default function DocumentsPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-white">Documents</h1>
-        <p className="text-muted-foreground">Upload and manage legal files per case.</p>
+        <p className="text-muted-foreground">Review document records attached to a case.</p>
+        <p className="text-sm text-amber-300/80">Secure document downloads are disabled until private object storage and access checks are implemented. Do not use this upload workflow for confidential client files yet.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -49,7 +51,7 @@ export default function DocumentsPage() {
               onChange={(e) => setSelectedCaseId(e.target.value)}
             >
               <option value="" className="bg-slate-900">Choose a Case...</option>
-              {cases?.data?.map((c: any) => (
+              {cases?.data?.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900">{c.title}</option>
               ))}
             </select>
@@ -74,7 +76,7 @@ export default function DocumentsPage() {
             <div className="divide-y divide-white/5">
               {isLoading ? (
                 <div className="p-12 text-center text-muted-foreground">Loading documents...</div>
-              ) : documents?.map((doc: any) => (
+              ) : documents?.map((doc) => (
                 <div key={doc.id} className="p-4 flex items-center justify-between hover:bg-white/5 transition-colors">
                   <div className="flex items-center gap-4">
                     <div className="p-2 bg-blue-500/10 rounded-lg text-blue-400">
@@ -87,12 +89,9 @@ export default function DocumentsPage() {
                   </div>
                   <div className="flex gap-2">
                     <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-white" asChild>
-                        <a href={doc.file_url} target="_blank" rel="noopener noreferrer">
+                        <span aria-label="Secure download is not available yet">
                             <Download className="h-4 w-4" />
-                        </a>
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive">
-                      <Trash2 className="h-4 w-4" />
+                        </span>
                     </Button>
                   </div>
                 </div>
