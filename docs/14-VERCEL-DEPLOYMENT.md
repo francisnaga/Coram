@@ -43,8 +43,8 @@ Do not copy credentials from historical repository files. Rotate any credentials
 
 A successful Vercel build does not mean the application is production-ready. Before production traffic or privileged client data:
 
-1. Confirm the intended Chambers OS Supabase project and implement/test the schema isolation plan. The currently selected WhatsApp AI Desk project contains other applications; do not run the current legacy migrations against it as-is.
-2. Validate migrations against a disposable staging database.
+1. Confirm the intended Chambers OS Supabase project and implement/test the schema isolation plan. The selected WhatsApp AI Desk project contains existing applications in `public` and `orvane`. Chambers OS is being isolated in a separate `chambers` schema. The new migrations no longer alter legacy `public` tables or auto-create Chambers workspaces for every existing Auth user. Supabase Auth itself remains project-wide and is shared by apps on this project.
+2. Add `chambers` to Supabase Dashboard → Integrations → Data API → Exposed schemas, preserving `public` and `orvane`; grant only the required schema/table/function privileges. Then validate migrations against a disposable staging database.
 3. Test authenticated RLS isolation with at least two firms and multiple membership roles.
 4. Verify private document storage, upload limits, access controls and retention.
 5. Test backups and restoration.
