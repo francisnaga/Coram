@@ -18,7 +18,7 @@ export const getMyFirms = async (req: Request, res: Response) => {
 
     const { data, error } = await client
       .from('firm_memberships')
-      .select('firm_id, role, status, joined_at, firm:firms!inner(id, name, slug, timezone, status)')
+      .select('id, firm_id, role, status, joined_at, firm:firms!inner(id, name, slug, timezone, status)')
       .eq('user_id', userId)
       .eq('status', 'active')
       .order('created_at', { ascending: true });
@@ -33,6 +33,7 @@ export const getMyFirms = async (req: Request, res: Response) => {
         timezone: membership.firm.timezone,
         status: membership.firm.status,
         membership: {
+          id: membership.id,
           role: membership.role,
           status: membership.status,
           joined_at: membership.joined_at,
