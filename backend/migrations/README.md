@@ -54,3 +54,26 @@ Do not expose the secret key to browser code. Do not commit real environment fil
 ## Verification status
 
 The SQL has been authored and reviewed statically through GitHub source inspection. It has not been executed against PostgreSQL/Supabase, and no database test result is claimed. A proper staging migration run and RLS integration tests are required before this becomes an approved deployment migration.
+
+## 002 — Matter management
+
+`002_matter_management.sql` requires migration 001 and adds:
+- Firm-owned practice-area matter types (eight defaults, seeded for existing and future firms).
+- Atomic, year-based matter references in the format `MAT-YYYY-00001`.
+- Matters, matter assignments, parties and append-only activity history.
+- Composite foreign keys that prevent cross-firm matter/client/type/membership links.
+- Principal-wide visibility plus explicit assignment-based access for other roles.
+- Client visibility based on principal/administrator role, record creator or access through a linked matter.
+- RPCs for matter creation, party creation and controlled matter updates; no normal hard-delete workflow.
+
+### Staging checks
+
+1. Apply 001, then 002, in the disposable project only.
+2. Run `002_matter_management_verify.sql`.
+3. Test with at least two firms, a principal in each, lawyers, a clerk and one unassigned member.
+4. Verify list/detail/update access for assigned and unassigned members, including attempts with guessed UUIDs.
+5. Create matters concurrently and confirm unique references within each firm.
+6. Attempt cross-firm client/type/assignment references and confirm the database rejects them.
+7. Confirm the principal can see all firm matters while an ordinary member sees only assigned matters.
+
+These checks are not yet executed. Do not apply this migration to the live project until staging results are recorded and reviewed.
