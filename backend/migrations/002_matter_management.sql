@@ -371,8 +371,8 @@ BEGIN
   IF p_client_id IS NOT NULL THEN
     SELECT name INTO v_client_name FROM public.clients
     WHERE id = p_client_id AND firm_id = p_firm_id;
-    IF v_client_name IS NULL THEN
-      RAISE EXCEPTION 'Selected client does not belong to this firm' USING ERRCODE = '23503';
+    IF v_client_name IS NULL OR NOT public.can_access_client(p_client_id, p_firm_id) THEN
+      RAISE EXCEPTION 'Selected client is unavailable to this user in the active firm' USING ERRCODE = '42501';
     END IF;
   END IF;
 
@@ -453,10 +453,11 @@ BEGIN
   IF coalesce(p_party_type, 'individual') NOT IN ('individual', 'organisation', 'other') THEN
     RAISE EXCEPTION 'Invalid party type' USING ERRCODE = '22023';
   END IF;
-  IF p_client_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.clients c WHERE c.id = p_client_id AND c.firm_id = p_firm_id
+  IF p_client_id IS NOT NULL AND (
+    NOT EXISTS (SELECT 1 FROM public.clients c WHERE c.id = p_client_id AND c.firm_id = p_firm_id)
+    OR NOT public.can_access_client(p_client_id, p_firm_id)
   ) THEN
-    RAISE EXCEPTION 'Linked client does not belong to this firm' USING ERRCODE = '23503';
+    RAISE EXCEPTION 'Linked client is unavailable to this user in the active firm' USING ERRCODE = '42501';
   END IF;
 
   INSERT INTO public.matter_parties (
