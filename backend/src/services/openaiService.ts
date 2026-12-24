@@ -1,42 +1,44 @@
-
 import OpenAI from 'openai';
-import dotenv from 'dotenv';
 
-dotenv.config();
+let openaiClient: OpenAI | null = null;
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+/**
+ * AI is optional for the core practice-management product.
+ * Defer client construction until an AI capability is actually requested.
+ */
+const getOpenAIClient = () => {
+  if (openaiClient) return openaiClient;
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error('AI features are not configured. Set OPENAI_API_KEY to enable document analysis.');
+  }
+
+  openaiClient = new OpenAI({ apiKey });
+  return openaiClient;
+};
 
 export const generateEmbedding = async (text: string) => {
-  try {
-    console.log(`[OpenAI] Generating embedding for text: "${text.substring(0, 50)}..."`);
-    const response = await openai.embeddings.create({
-      model: 'text-embedding-3-large',
-      input: text,
-      dimensions: 1536,
-    });
-    console.log('[OpenAI] Embedding generated successfully.');
-    if (!response.data || !response.data[0]) {
-      throw new Error('Failed to generate embedding: empty response data');
-    }
-    return response.data[0].embedding;
-  } catch (error: any) {
-    console.error('[OpenAI] Embedding error:', error.message);
-    throw error;
+  const openai = getOpenAIClient();
+  const response = await openai.embeddings.create({
+    model: 'text-embedding-3-large',
+    input: text,
+    dimensions: 1536,
+  });
+
+  const embedding = response.data?.[0]?.embedding;
+  if (!embedding) {
+    throw new Error('Embedding provider returned an empty response');
   }
+
+  return embedding;
 };
 
 export const generateChatResponseStream = async (messages: any[]) => {
-  try {
-    console.log('[OpenAI] Requesting chat completion stream...');
-    return await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages,
-      stream: true,
-    });
-  } catch (error: any) {
-    console.error('[OpenAI] Chat completion error:', error.message);
-    throw error;
-  }
+  const openai = getOpenAIClient();
+  return openai.chat.completions.create({
+    model: 'gpt-4o-mini',
+    messages,
+    stream: true,
+  });
 };
