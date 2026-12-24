@@ -98,3 +98,24 @@ These checks are not yet executed. Do not apply this migration to the live proje
 7. Confirm completion timestamps are set and cleared on reopen.
 
 These checks are not executed yet. Do not apply this migration to production until staging tests and review are complete.
+## 003 — Work Queue and Tasks
+
+`003_work_queue_tasks.sql` requires migrations 001 and 002. It adds:
+- `work_items`: incoming work captured for triage, with source, owner, priority, status and optional matter link.
+- `tasks`: concrete actions with an owner, status, optional due date, optional matter link and optional source work item.
+- Separate append-only activity records for queue items and tasks.
+- Matter-inherited access: linked items/tasks require access to their matter. Unlinked items are visible only to principals, administrators and their creator/assignee.
+- Controlled RPCs for work item capture/triage, task creation/conversion and task updates.
+- Same-firm foreign keys, active membership/assignment checks, and a unique constraint preventing a work item from being converted into more than one task.
+
+### Staging checks
+
+1. Apply 001, 002, then 003 in a disposable Supabase project.
+2. Run `003_work_queue_tasks_verify.sql`.
+3. Test an unlinked queue item with principal, administrator, creator, assignee and unrelated firm member.
+4. Test matter-linked queue/task visibility for assigned, unassigned and revoked matter members.
+5. Confirm only principals/administrators can reassign an unlinked item/task to another member.
+6. Convert a queue item to a task once and confirm duplicate conversion is rejected.
+7. Confirm task completion timestamps are set and cleared on reopen.
+
+These checks are not executed yet. Do not apply this migration to production until staging tests and review are complete.
