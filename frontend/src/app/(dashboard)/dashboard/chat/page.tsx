@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { casesApi } from '@/lib/api';
 import ChatSection from '@/components/ChatSection';
-import { MessageSquare, Bot } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 
 export default function ChatPage() {
   const [selectedCaseId, setSelectedCaseId] = useState('');
@@ -30,7 +30,7 @@ export default function ChatPage() {
               onChange={(e) => setSelectedCaseId(e.target.value)}
             >
               <option value="" className="bg-slate-900">Select Case...</option>
-              {cases?.data?.map((c: any) => (
+              {cases?.data?.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900">{c.title}</option>
               ))}
             </select>
