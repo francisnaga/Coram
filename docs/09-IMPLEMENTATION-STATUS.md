@@ -200,3 +200,13 @@ This verifies compilation and the included unit tests. It does not verify Postgr
 - Disputed dates can be resolved with a fresh verification note; changing date/source also resets disputed/verified status to unverified.
 - Diary update activity records previous/new start and end, all-day state, source note/reference, status and verification state.
 - The current full CI rerun is required after these final changes; do not treat this note as confirmation of a passing frontend build.
+
+## Post-merge repository status — 2026-12-24
+
+- Security PR #1 is merged into `main` (merge commit `5b26004d9ab406a31f455e51f6fb1eae4d8a31c0`).
+- Chambers OS PR #2 is merged into `main` (merge commit `e98af47a38f5d2f256fb9e0992a4256d4fb8163b`).
+- The feature branch was reconciled with the security merge before PR #2 was merged. No open pull requests remained at the time of this update.
+- GitHub Actions run #160 passed both configured jobs on commit `e36c682170d96a49ad816555cd16bbbb5ce9b7bd`: frontend lint, typecheck and production build; backend typecheck and unit tests. The final merge commit has no separately recorded workflow run/status in the repository at this check, so do not claim post-merge CI has been rerun.
+- Migrations 001–004 remain unexecuted. No staging database, tenant-isolation/RLS integration tests, backup/restore drill or production security assessment has been completed.
+- The exposed historical OpenAI and Supabase credentials still require account-owner revocation/rotation and provider-usage review. Removing the tracked environment file does not invalidate credentials or purge Git history.
+- Do not deploy this branch or enter privileged client information until credentials are rotated, staging migrations and RLS tests pass, private document storage is implemented, and recovery controls are verified.
