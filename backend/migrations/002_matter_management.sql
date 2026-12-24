@@ -298,6 +298,7 @@ AS $function$
     SELECT 1 FROM public.clients c
     WHERE c.id = p_client_id
       AND c.firm_id = p_firm_id
+      AND public.is_firm_member(p_firm_id)
       AND (
         public.has_firm_role(p_firm_id, ARRAY['principal', 'administrator'])
         OR c.user_id = auth.uid()
