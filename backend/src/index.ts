@@ -14,7 +14,23 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 5000;
 
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    // Non-browser clients may omit Origin; authentication still applies to protected routes.
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin is not allowed by this API'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
+  credentials: false,
+}));
 app.use(express.json());
 
 // import rateLimit from 'express-rate-limit';
@@ -51,15 +67,12 @@ app.get('/api/protected', requireAuth, (req: Request, res: Response) => {
   res.json({ message: 'This is a protected route', auth: req.auth });
 });
 
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
-
 // Global Error Handler
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   console.error('[Global Error Handler]:', err);
   res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 
-// Hack to keep process alive
-setInterval(() => {}, 1000);
+app.listen(port, () => {
+  console.log(`Server is running on port ${port}`);
+});
