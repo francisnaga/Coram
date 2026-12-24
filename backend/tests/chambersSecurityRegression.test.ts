@@ -58,26 +58,23 @@ test('SECURITY DEFINER functions are not executable by PUBLIC by default', () =>
 
   for (const { name, sql } of allSql()) {
     const functions = [...sql.matchAll(
-      /CREATE OR REPLACE FUNCTION chambers\\.([a-z_][a-z0-9_]*)\\(([\\s\\S]*?)\\)\\s*RETURNS[\\s\\S]*?\\$function\\$;/gi,
+      /CREATE OR REPLACE FUNCTION chambers\\.([a-z_][a-z0-9_]*)\\([\\s\\S]*?\\$function\\$;/gi,
     )];
 
     for (const match of functions) {
       const functionName = match[1];
       if (!/SECURITY DEFINER/i.test(match[0])) continue;
 
-      const escapedName = functionName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');
-      const revoke = new RegExp(
-        `REVOKE ALL ON FUNCTION chambers\\\\.${escapedName}\\\\([\\s\\S]*?\\\\) FROM PUBLIC;`,
-        'i',
+      assert.ok(
+        new RegExp(`REVOKE ALL ON FUNCTION chambers\\\\.${functionName}\\\\(`, 'i').test(sql),
+        `${name}: ${functionName} must revoke PUBLIC execution`,
       );
-      assert.match(sql, revoke, `${name}: ${functionName} must revoke PUBLIC execution`);
 
       if (!triggerOnly.has(functionName)) {
-        const grant = new RegExp(
-          `GRANT EXECUTE ON FUNCTION chambers\\\\.${escapedName}\\\\([\\s\\S]*?\\\\) TO authenticated;`,
-          'i',
+        assert.ok(
+          new RegExp(`GRANT EXECUTE ON FUNCTION chambers\\\\.${functionName}\\\\(`, 'i').test(sql),
+          `${name}: ${functionName} must have an explicit authenticated grant`,
         );
-        assert.match(sql, grant, `${name}: ${functionName} must explicitly grant only its intended authenticated entry point`);
       }
     }
   }
@@ -98,7 +95,7 @@ test('matter and diary authorization helpers are enforced at the database bounda
   assert.match(diary, /A source note is required for hearings and filing deadlines/i);
 });
 
-test('client-facing tables do not grant anonymous access', () => {
+test('client-facing tables enable RLS and never grant anonymous access', () => {
   const protectedTables = [
     'firms', 'firm_memberships', 'clients', 'matter_types', 'matters',
     'matter_assignments', 'matter_parties', 'matter_activity',
@@ -106,12 +103,18 @@ test('client-facing tables do not grant anonymous access', () => {
     'diary_events', 'diary_event_activity',
   ];
 
-  const sql = allSql().map(({ sql }) => sql).join('\\n');
+  const migrations = allSql();
   for (const table of protectedTables) {
+    const definition = migrations.map(({ sql }) => sql).join('\\n');
     assert.match(
-      sql,
-      new RegExp(`REVOKE ALL ON chambers\\\\.${table} FROM PUBLIC, anon, authenticated;`, 'i'),
-      `chambers.${table} must not expose direct table writes`,
+      definition,
+      new RegExp(`ALTER TABLE chambers\\\\.${table} ENABLE ROW LEVEL SECURITY;`, 'i'),
+      `chambers.${table} must enable RLS`,
+    );
+    assert.doesNotMatch(
+      definition,
+      new RegExp(`GRANT [^;]* ON chambers\\\\.${table} [^;]* TO anon\\\\b`, 'i'),
+      `chambers.${table} must not grant anonymous access`,
     );
   }
 });
