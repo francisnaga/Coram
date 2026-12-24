@@ -15,7 +15,6 @@ import type {
   DiaryEventStatus,
   DiaryEventType,
   DiarySourceType,
-  MatterStatus,
 } from '@/types/api';
 
 const eventTypeLabels: Record<DiaryEventType, string> = {
@@ -41,13 +40,6 @@ const statusLabels: Record<DiaryEventStatus, string> = {
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
-
-const verificationLabels = {
-  not_required: 'Verification not required',
-  unverified: 'Unverified date',
-  verified: 'Lawyer verified',
-  disputed: 'Date disputed',
-} as const;
 
 const getErrorMessage = (error: unknown) => {
   if (axios.isAxiosError<{ error?: string }>(error)) {
@@ -334,9 +326,26 @@ export default function DiaryPage() {
             {events.map((item) => {
               const isLegalDate = item.event_type === 'hearing' || item.event_type === 'filing_deadline';
               const isPrincipal = role === 'principal';
+              const isAdministrator = role === 'administrator';
               const isAssignedOrCreator = item.assigned_to_membership_id === currentMembershipId || item.created_by_membership_id === currentMembershipId;
-              const canManage = Boolean(isPrincipal || isAssignedOrCreator || (item.matter_id && role === 'lawyer'));
-              const canVerify = Boolean(canVerifyLegalDates && isLegalDate && item.status === 'scheduled' && item.verification_status !== 'verified');
+              const hasMatterWorkAccess = Boolean(
+                isPrincipal ||
+                item.matters?.matter_assignments?.some((assignment) =>
+                  assignment.membership_id === currentMembershipId &&
+                  !assignment.revoked_at &&
+                  (assignment.access_level === 'work' || assignment.access_level === 'manage')
+                )
+              );
+              const canManage = item.matter_id
+                ? hasMatterWorkAccess
+                : Boolean(isPrincipal || isAdministrator || isAssignedOrCreator);
+              const canVerify = Boolean(
+                canVerifyLegalDates &&
+                isLegalDate &&
+                item.status === 'scheduled' &&
+                item.verification_status === 'unverified' &&
+                (item.matter_id ? hasMatterWorkAccess : isPrincipal || isAssignedOrCreator)
+              );
               return (
                 <article key={item.id} className="space-y-3 px-5 py-4 transition-colors hover:bg-muted/10">
                   <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
@@ -350,6 +359,8 @@ export default function DiaryPage() {
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/5 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3 w-3" /> Unverified</span>
                         ) : item.verification_status === 'disputed' ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/5 px-2 py-0.5 text-[11px] font-medium text-destructive"><AlertTriangle className="h-3 w-3" /> Disputed</span>
+                        ) : item.verification_status === 'not_required' ? (
+                          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{'Verification not required'}</span>
                         ) : null}
                       </div>
                       <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
@@ -376,7 +387,7 @@ export default function DiaryPage() {
                     </div>
 
                     <div className="flex shrink-0 flex-wrap gap-2">
-                      {canVerify && item.verification_status !== 'disputed' && (
+                      {canVerify && (
                         <Button size="sm" variant="outline" onClick={() => openAction(item, 'verify')}>Verify date</Button>
                       )}
                       {canVerify && (
