@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { clientsApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Trash2, Edit2, UserPlus } from 'lucide-react';
+import { Search, Trash2, Edit2, UserPlus } from 'lucide-react';
 
 export default function ClientsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -35,7 +35,7 @@ export default function ClientsPage() {
     }
   });
 
-  const filteredClients = clients?.data?.filter((c: any) => 
+  const filteredClients = clients?.data?.filter((c) => 
     c.name.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -76,7 +76,7 @@ export default function ClientsPage() {
           <tbody className="divide-y divide-white/5">
             {isLoading ? (
               <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">Loading clients...</td></tr>
-            ) : filteredClients?.map((client: any) => (
+            ) : filteredClients?.map((client) => (
               <tr key={client.id} className="hover:bg-white/5 transition-colors">
                 <td className="p-4 text-sm text-white font-medium">{client.name}</td>
                 <td className="p-4 text-sm text-muted-foreground">{client.contact_info || 'N/A'}</td>
