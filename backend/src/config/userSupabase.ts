@@ -16,7 +16,6 @@ export const createUserSupabaseClient = (accessToken: string) => {
 
   return createClient(supabaseUrl, anonKey, {
     db: { schema: 'chambers' },
-    db: { schema: 'chambers' },
     auth: {
       autoRefreshToken: false,
       persistSession: false,
