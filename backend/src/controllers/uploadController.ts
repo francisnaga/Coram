@@ -71,7 +71,7 @@ export const uploadDocument = async (req: Request, res: Response) => {
 
     res.status(200).json({ message: 'Document processed successfully', documentId: docData.id });
   } catch (error: any) {
-    console.error('Upload error:', error);
+    console.error('[Upload] Document processing failed. File contents and client data were not logged.');
     res.status(500).json({ error: error.message });
   }
 };
