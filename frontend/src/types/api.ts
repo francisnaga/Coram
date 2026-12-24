@@ -1,5 +1,6 @@
 export interface ClientRecord {
   id: string;
+  firm_id: string;
   name: string;
   contact_info: string | null;
   created_at: string;
