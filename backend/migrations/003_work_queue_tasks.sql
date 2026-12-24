@@ -74,6 +74,8 @@ CREATE INDEX tasks_firm_assignee_status_idx
   ON public.tasks (firm_id, assigned_to_membership_id, status);
 CREATE INDEX tasks_firm_matter_idx
   ON public.tasks (firm_id, matter_id);
+CREATE UNIQUE INDEX tasks_source_work_item_unique_idx
+  ON public.tasks (firm_id, source_work_item_id) WHERE source_work_item_id IS NOT NULL;
 
 CREATE TABLE public.work_item_activity (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -345,10 +347,11 @@ DECLARE
   v_new_matter_id uuid;
   v_assignee_id uuid;
   v_assignee_role text;
+  v_actor_role text;
   v_previous_status text;
   v_new_status text;
 BEGIN
-  SELECT id INTO v_actor_membership_id FROM public.firm_memberships
+  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships FROM public.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_actor_membership_id IS NULL OR NOT public.can_update_work_item(p_work_item_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this work item' USING ERRCODE = '42501';
@@ -379,6 +382,9 @@ BEGIN
     WHERE id = v_assignee_id AND firm_id = p_firm_id AND status = 'active';
     IF v_assignee_role IS NULL THEN
       RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
+    END IF;
+    IF v_assignee_id <> v_actor_membership_id AND v_actor_role NOT IN ('principal', 'administrator') THEN
+      RAISE EXCEPTION 'Only a principal or administrator can reassign unlinked work' USING ERRCODE = '42501';
     END IF;
     IF v_new_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
       SELECT 1 FROM public.matter_assignments ma
@@ -478,9 +484,20 @@ BEGIN
   IF p_source_work_item_id IS NOT NULL THEN
     SELECT COALESCE(v_matter_id, wi.matter_id) INTO v_matter_id
     FROM public.work_items wi
-    WHERE wi.id = p_source_work_item_id AND wi.firm_id = p_firm_id;
+    WHERE wi.id = p_source_work_item_id AND wi.firm_id = p_firm_id
+      AND wi.status NOT IN ('triaged', 'dismissed');
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Work item is unavailable or already triaged' USING ERRCODE = '23505';
+    END IF;
     IF v_matter_id IS NOT NULL AND NOT public.has_matter_access(v_matter_id, 'work') THEN
       RAISE EXCEPTION 'You do not have work access to the source matter' USING ERRCODE = '42501';
+    END IF;
+    IF v_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
+      SELECT 1 FROM public.matter_assignments ma
+      WHERE ma.matter_id = v_matter_id AND ma.firm_id = p_firm_id
+        AND ma.membership_id = v_assignee_id AND ma.revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'Assignee must have active access to the source matter' USING ERRCODE = '42501';
     END IF;
   END IF;
 
@@ -539,8 +556,9 @@ DECLARE
   v_previous_status text;
   v_new_status text;
   v_assignee_role text;
+  v_actor_role text;
 BEGIN
-  SELECT id INTO v_actor_membership_id FROM public.firm_memberships
+  SELECT id, role INTO v_actor_membership_id, v_actor_role FROM public.firm_memberships
   WHERE firm_id = p_firm_id AND user_id = v_user_id AND status = 'active';
   IF v_actor_membership_id IS NULL OR NOT public.can_update_task(p_task_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this task' USING ERRCODE = '42501';
@@ -565,6 +583,9 @@ BEGIN
     WHERE id = p_assigned_to_membership_id AND firm_id = p_firm_id AND status = 'active';
     IF v_assignee_role IS NULL THEN
       RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
+    END IF;
+    IF p_assigned_to_membership_id <> v_actor_membership_id AND v_actor_role NOT IN ('principal', 'administrator') THEN
+      RAISE EXCEPTION 'Only a principal or administrator can reassign a task' USING ERRCODE = '42501';
     END IF;
     IF v_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (
       SELECT 1 FROM public.matter_assignments ma
