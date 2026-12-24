@@ -1,0 +1,17 @@
+name: Database access tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, feat/chambers-os-foundation]
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run migrations and access-rule tests
+        run: sudo python3 backend/tests/db/test_isolation.py
