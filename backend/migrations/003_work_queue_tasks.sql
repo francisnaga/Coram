@@ -696,6 +696,5 @@ GRANT EXECUTE ON FUNCTION public.update_task(uuid, uuid, text, text, text, text,
 -- Trigger-only SECURITY DEFINER functions are not callable through the Data API.
 REVOKE ALL ON FUNCTION public.set_work_item_updated_at() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.set_task_updated_at() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.set_task_updated_at() FROM PUBLIC;
 
 COMMIT;
