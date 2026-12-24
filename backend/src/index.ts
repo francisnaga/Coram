@@ -7,6 +7,7 @@ import chatRoutes from './routes/chatRoutes';
 import clientRoutes from './routes/clientRoutes';
 import caseRoutes from './routes/caseRoutes';
 import firmRoutes from './routes/firmRoutes';
+import matterRoutes from './routes/matterRoutes';
 import { requireAuth } from './middleware/auth';
 
 dotenv.config();
@@ -56,6 +57,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/cases', caseRoutes);
 app.use('/api/firms', firmRoutes);
+app.use('/api/matters', matterRoutes);
 
 app.get('/', (req: Request, res: Response) => {
   res.send('Legal AI Assistant Backend is running');
