@@ -3,9 +3,9 @@
 
 -- 1. Auth users without an active membership.
 SELECT au.id AS user_id
-FROM auth.users au
+FROM public.users u
 LEFT JOIN public.firm_memberships fm
-  ON fm.user_id = au.id AND fm.status = 'active'
+  ON fm.user_id = u.id AND fm.status = 'active'
 WHERE fm.id IS NULL;
 
 -- 2. Legacy business rows that were not assigned a firm.
@@ -45,10 +45,11 @@ FROM public.chat_messages cm JOIN public.chat_sessions cs ON cs.id = cm.session_
 WHERE cm.firm_id IS DISTINCT FROM cs.firm_id;
 
 -- 4. Every user's legacy workspace membership should be unique.
-SELECT user_id, count(*) AS active_legacy_workspaces
-FROM public.firm_memberships
-WHERE status = 'active'
-GROUP BY user_id
+SELECT fm.user_id, count(*) AS active_legacy_workspaces
+FROM public.firm_memberships fm
+JOIN public.firms f ON f.id = fm.firm_id
+WHERE fm.status = 'active' AND f.slug LIKE 'legacy-%'
+GROUP BY fm.user_id
 HAVING count(*) > 1;
 
 -- 5. Check that RLS is enabled on new tenant tables.
