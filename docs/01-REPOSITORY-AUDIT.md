@@ -181,3 +181,16 @@ The current handler inserts a document record, then generates embeddings and ins
 - Credential rotation: not performed by this repository change; account owner action is required.
 - Git history rewrite: not performed.
 - Application runtime changes: not performed.
+### R-13 — Both npm init helpers contain an unexplained obfuscated payload
+
+Files: frontend/init and backend/init; frontend/package.json and backend/package.json.
+
+The two init files were identical (35,122 bytes). Each begins with a small readable helper that creates a .tmp directory, followed by a large obfuscated block with encoded string data and non-descriptive function names. The only repository references to these helpers were the node init pre-commands in frontend/backend npm scripts; .tmp had no other repository references.
+
+No attempt was made to execute or dynamically evaluate the obfuscated block. A superficial static scan did not establish its purpose or prove malicious behaviour.
+
+**Risk:** normal development/build/start commands executed code whose purpose and provenance were not documented or reviewable.
+
+**Action taken:** security PR #1 removes both helpers and removes the node init pre-command from npm scripts. The visible .tmp setup was not used elsewhere in the repository.
+
+**Validation still required:** run clean installs, lint/type checks and production builds in CI after the security PR is merged. Review repository history and the origin of the obfuscated code.
