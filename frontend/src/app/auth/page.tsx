@@ -16,7 +16,6 @@ export default function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const router = useRouter();
-  const supabase = createClient();
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +23,7 @@ export default function AuthPage() {
     setError(null);
 
     try {
+      const supabase = createClient();
       if (mode === 'signup') {
         const { error } = await supabase.auth.signUp({
           email,
