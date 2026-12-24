@@ -15,6 +15,7 @@ Read these documents in order before implementing major schema or workflow chang
 | [Quality and Test Strategy](./08-QUALITY-AND-TEST-STRATEGY.md) | Test coverage and release blockers |
 | [Implementation Status](./09-IMPLEMENTATION-STATUS.md) | Delivered work, incomplete items and verification status |
 | [Permission Matrix](./10-PERMISSION-MATRIX.md) | Proposed roles, matter access and open decisions |
+| [Matter Management Specification](./11-MATTER-MANAGEMENT-SPEC.md) | Matter scope, domain rules, acceptance criteria and release gates |
 
 ## Current state
 
