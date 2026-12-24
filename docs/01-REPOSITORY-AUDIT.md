@@ -209,3 +209,26 @@ The App Router pages inspected under `frontend/src/app/(dashboard)/dashboard/` r
 - Several pages lack explicit server-error, empty, permission-denied and unsaved-state handling.
 
 **Product implication:** do not simply add more links to the current sidebar or add more dashboard cards. Rework the information architecture around Overview, Work Queue, Matters, Clients, Diary and Tasks, with contextual document and correspondence views inside each matter.
+## 10. Follow-up findings and remediation in the foundation branch
+
+### R-14 — Legacy destructive deletion is unsafe for legal matter records
+
+The old client and case tables use cascading foreign keys into connected matters, documents and extracted content. The foundation branch now disables the legacy client and case DELETE controllers with HTTP 409 and removes the corresponding hard-delete controls from the existing UI. The eventual replacement is a firm-configurable archive/retention workflow. This is a transition safeguard, not the final archive implementation.
+
+### R-15 — Legacy read/write routes previously used the global elevated client
+
+The original client and case controllers used the backend's global service-role client and depended on manual user_id filters. The foundation branch moves those controllers to request-scoped Supabase clients carrying the authenticated user's JWT, so existing RLS policies apply. Case creation also verifies the linked client belongs to the caller's existing records.
+
+Upload and chat routes still use legacy elevated-client operations and require a separate redesign. They must not be treated as firm-safe or used with confidential multi-user firm data.
+
+### R-16 — Current CORS configuration was permissive
+
+The original API used unrestricted cors(). The foundation branch now reads a comma-separated CORS_ALLOWED_ORIGINS allowlist and rejects unknown browser origins. CORS is not a security boundary; authentication, RLS and resource-level authorisation remain mandatory.
+
+### R-17 — Direct browser document URLs are not an acceptable download boundary
+
+The current document page read metadata directly from Supabase and exposed file_url as a clickable URL. The foundation branch disables the old direct link and displays a warning until private durable storage, server-side access checks and signed download URLs exist. The old upload pipeline remains unsuitable for confidential client files.
+
+### R-18 — Existing UI hardcoded metrics and used weak record typing
+
+The old dashboard showed placeholder document/AI counts and the API helper used any for client/case inputs and responses. The foundation branch removes fake metrics and adds initial shared TypeScript API contracts. This is an initial cleanup, not yet a complete generated database type system.
