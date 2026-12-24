@@ -7,9 +7,9 @@ const migration = (name: string) => readFileSync(resolve(process.cwd(), 'migrati
 
 test('matter reference counter is protected by RLS and has no client grants', () => {
   const sql = migration('002_matter_management.sql');
-  assert.match(sql, /ALTER TABLE public\.matter_reference_counters ENABLE ROW LEVEL SECURITY;/i);
-  assert.match(sql, /REVOKE ALL ON public\.matter_reference_counters FROM PUBLIC, anon, authenticated;/i);
-  assert.match(sql, /REVOKE ALL ON FUNCTION public\.assign_matter_reference\(\) FROM PUBLIC;/i);
+  assert.match(sql, /ALTER TABLE chambers\.matter_reference_counters ENABLE ROW LEVEL SECURITY;/i);
+  assert.match(sql, /REVOKE ALL ON chambers\.matter_reference_counters FROM PUBLIC, anon, authenticated;/i);
+  assert.match(sql, /REVOKE ALL ON FUNCTION chambers\.assign_matter_reference\(\) FROM PUBLIC;/i);
 });
 
 test('trigger-only functions are not executable by PUBLIC', () => {
@@ -26,7 +26,7 @@ test('trigger-only functions are not executable by PUBLIC', () => {
   for (const [file, functions] of cases) {
     const sql = migration(file);
     for (const name of functions) {
-      const revoke = new RegExp(`REVOKE ALL ON FUNCTION public\\.${name}\\(\\) FROM PUBLIC;`, 'i');
+      const revoke = new RegExp(`REVOKE ALL ON FUNCTION chambers\\.${name}\\(\\) FROM PUBLIC;`, 'i');
       assert.match(sql, revoke, `${name} must not be directly executable by PUBLIC`);
     }
   }
