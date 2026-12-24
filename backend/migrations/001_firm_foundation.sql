@@ -25,8 +25,7 @@ CREATE TABLE chambers.firm_memberships (
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('invited', 'active', 'suspended', 'revoked')),
   joined_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (firm_id, user_id),
-  UNIQUE (id, firm_id)
+  UNIQUE (firm_id, user_id)
 );
 
 CREATE INDEX firm_memberships_user_status_idx
@@ -42,8 +41,7 @@ CREATE TABLE chambers.clients (
   name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 180),
   contact_info text,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (id, firm_id)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX clients_firm_created_idx
