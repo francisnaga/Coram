@@ -58,7 +58,7 @@ const tabs = [
 function TabBar({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div className="tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
       <nav
         aria-label="Quick"
         className="pointer-events-auto flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-border/80 bg-card/88 p-1.5 shadow-lg backdrop-blur-xl"

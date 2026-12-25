@@ -107,6 +107,13 @@ export default function ClerkPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState('');
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const box = composer.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
+  }, [text]);
   const [working, setWorking] = useState('');
   const [problem, setProblem] = useState<{ message: string; retry?: () => void } | null>(null);
   const [editing, setEditing] = useState('');
@@ -712,7 +719,7 @@ export default function ClerkPage() {
       <div ref={bottom} />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
+      <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
         <div className="pointer-events-auto relative mx-auto max-w-2xl">
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
@@ -759,7 +766,7 @@ export default function ClerkPage() {
             </div>
           ) : (
             <form
-              className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/92 p-1.5 shadow-lg backdrop-blur-xl"
+              className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/80 bg-card/92 p-1.5 shadow-lg backdrop-blur-xl"
               onSubmit={(e) => {
                 e.preventDefault();
                 setAttachOpen(false);
@@ -777,13 +784,21 @@ export default function ClerkPage() {
               >
                 {attachOpen ? <X className="h-4 w-4" /> : <Plus className="h-5 w-5" />}
               </button>
-              <input
-                type="text"
+              <textarea
+                ref={composer}
+                rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  // Return adds a line on phones; with a mouse and keyboard it sends.
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder="Ask Coram"
                 aria-label="Ask Coram"
-                className="min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
+                className="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground"
               />
               {text.trim() ? (
                 <button

@@ -100,3 +100,11 @@ input::-webkit-date-and-time-value {
   min-height: 1.5em;
   text-align: left;
 }
+
+/* iOS zooms the page when a focused field has text under 16px. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+/* While the keyboard is open, the tab bar leaves and the message box sits just above it. */
+@media (pointer: coarse) {
+  body:has(textarea:focus, input:not([type='checkbox'], [type='radio'], [type='file']):focus) .tabbar { display: none; }
+  body:has(.composer textarea:focus) .composer { bottom: 0.5rem; }
+}
