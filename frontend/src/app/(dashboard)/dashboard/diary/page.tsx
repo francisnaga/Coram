@@ -2,11 +2,12 @@
 
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarArrowDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarArrowDown, ChevronLeft, ChevronRight, Copy, Link2, Plus, RefreshCw } from 'lucide-react';
 import { DiaryDialog, EventList, eventTypeLabels } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Empty, Failed, Loading, LoadMore, PageHeader, Panel, Select, toOptions } from '@/components/ui/kit';
+import { useToast } from '@/components/ui/toast';
 import { diaryApi } from '@/lib/api';
 import { downloadIcs, type CalendarEventInput } from '@/lib/calendar';
 import { dayKey, formatDate, fromLocalInput } from '@/lib/format';
@@ -25,6 +26,70 @@ const toCalEvent = (event: DiaryEventRecord): CalendarEventInput => ({
   description: event.description || event.source_note,
   matterReference: event.matters?.reference,
 });
+
+function CalendarSyncPanel() {
+  const toast = useToast();
+  const [rotating, setRotating] = useState(false);
+  const feed = useQuery({ queryKey: ['diary', 'calendar-feed'], queryFn: diaryApi.calendarFeed });
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const token = feed.data?.token;
+  const httpsUrl = token ? `${origin}/api/diary/feed.ics?token=${token}` : '';
+  const webcalUrl = httpsUrl ? httpsUrl.replace(/^https?:/, 'webcal:') : '';
+
+  const copyUrl = async () => {
+    if (!httpsUrl) return;
+    try {
+      await navigator.clipboard.writeText(httpsUrl);
+      toast('Calendar feed URL copied.');
+    } catch {
+      toast('Select and copy the URL below.');
+    }
+  };
+
+  const rotate = async () => {
+    setRotating(true);
+    try {
+      await diaryApi.rotateCalendarFeed();
+      await feed.refetch();
+      toast('New private link generated. Old links stopped working.');
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  return (
+    <Panel title="Auto-sync to phone calendar">
+      <div className="space-y-3 p-4 text-sm">
+        <p className="text-xs text-muted-foreground">
+          Subscribe once in Apple Calendar, Google Calendar, or Outlook. New hearings and diary events sync automatically.
+        </p>
+        {feed.isLoading ? <Loading /> : feed.isError ? <Failed error={feed.error} retry={() => void feed.refetch()} /> : (
+          <>
+            <Input readOnly value={httpsUrl} aria-label="Private calendar subscription URL" className="font-mono text-xs" />
+            <div className="flex flex-wrap gap-2">
+              {webcalUrl && (
+                <Button asChild size="sm">
+                  <a href={webcalUrl}>
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Subscribe (Apple)
+                  </a>
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => void copyUrl()}>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy URL (Google)
+              </Button>
+              <Button size="sm" variant="ghost" disabled={rotating} onClick={() => void rotate()}>
+                <RefreshCw className={cn('h-3.5 w-3.5', rotating && 'animate-spin')} aria-hidden="true" />
+                Reset link
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Panel>
+  );
+}
 
 function Month() {
   const { timezone } = useWorkspace();
@@ -149,16 +214,24 @@ function Agenda() {
 export default function DiaryPage() {
   const [view, setView] = useState<'agenda' | 'month'>('agenda');
   const [creating, setCreating] = useState(false);
+  const [showSync, setShowSync] = useState(false);
   return (
     <>
       <PageHeader title="Diary" description="Hearings, deadlines and appointments." action={<Button onClick={() => setCreating(true)}><Plus /> Add event</Button>} />
-      <div className="flex gap-2">
-        {(['agenda', 'month'] as const).map((item) => (
-          <Button key={item} size="sm" variant={view === item ? 'default' : 'outline'} aria-pressed={view === item} onClick={() => setView(item)}>
-            {item === 'agenda' ? 'Agenda' : 'Month'}
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          {(['agenda', 'month'] as const).map((item) => (
+            <Button key={item} size="sm" variant={view === item ? 'default' : 'outline'} aria-pressed={view === item} onClick={() => setView(item)}>
+              {item === 'agenda' ? 'Agenda' : 'Month'}
+            </Button>
+          ))}
+        </div>
+        <Button size="sm" variant={showSync ? 'default' : 'outline'} aria-pressed={showSync} onClick={() => setShowSync((v) => !v)}>
+          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Sync calendar
+        </Button>
       </div>
+      {showSync && <CalendarSyncPanel />}
       {view === 'agenda' ? <Agenda /> : <Month />}
       {creating && <DiaryDialog onClose={() => setCreating(false)} />}
     </>

@@ -78,7 +78,7 @@ BEGIN
   IF v_assignee_role IS NULL THEN
     RAISE EXCEPTION 'Assignee must be an active member of this firm' USING ERRCODE = '23503';
   END IF;
-  IF v_assignee_id <> v_creator_membership_id AND v_creator_role NOT IN ('principal', 'administrator') THEN
+  IF p_matter_id IS NULL AND v_assignee_id <> v_creator_membership_id AND v_creator_role NOT IN ('principal', 'administrator') THEN
     RAISE EXCEPTION 'Only a principal or administrator can assign an unlinked diary event to another member' USING ERRCODE = '42501';
   END IF;
   IF p_matter_id IS NOT NULL AND v_assignee_role <> 'principal' AND NOT EXISTS (

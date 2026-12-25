@@ -98,4 +98,15 @@ export const diaryApi = {
   update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),
   dispute: (id: string, disputeNote: string) => post(`/diary/${id}/dispute`, { disputeNote }),
+  calendarFeed: get<{ token: string; rotatedAt: string }>('/diary/calendar-feed'),
+  rotateCalendarFeed: async () => (await api.post<{ data: { token: string; rotatedAt: string } }>('/diary/calendar-feed/rotate')).data.data,
+};
+export const captureThreadsApi = {
+  list: get<{ id: string; title: string; created_at: string; updated_at: string }[]>('/capture/threads'),
+  create: async (title?: string) => (await api.post<{ data: { id: string; title: string; created_at: string; updated_at: string } }>('/capture/threads', { title })).data.data,
+  get: (id: string) => get<{
+    thread: { id: string; title: string; created_at: string; updated_at: string };
+    messages: { id: string; role: 'user' | 'clerk'; content: string; steps?: string[]; proposals?: unknown[]; follow_ups?: string[]; created_at: string }[];
+  }>(`/capture/threads/${id}`)(),
+  remove: (id: string) => api.delete(`/capture/threads/${id}`),
 };

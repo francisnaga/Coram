@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
+import { createAnonSupabaseClient } from '../config/userSupabase';
+import { renderCalendarFeedIcs, type IcsEventRow } from '../lib/ics';
 import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
 import { validateRequest } from '../middleware/validate';
@@ -6,7 +9,59 @@ import { createDiaryEventSchema, disputeDiaryEventSchema, updateDiaryEventSchema
 import { firmContext, HttpError, idParam, isUuid, listResponse, oneOf, pageOf, queryString, searchPattern, unwrap } from '../lib/http';
 
 const router = Router();
+
+// Token-authenticated read-only .ics subscription feed (no session cookie/JWT required).
+router.get('/feed.ics', async (req, res) => {
+  const token = queryString(req, 'token');
+  if (!token || token.length < 32 || !/^[a-f0-9]+$/i.test(token)) {
+    throw new HttpError(404, 'Calendar feed not found.');
+  }
+  const anon = createAnonSupabaseClient();
+  const { data, error } = await anon.rpc('get_calendar_feed_events', { p_token: token });
+  if (error) throw new HttpError(500, 'Could not load calendar feed.');
+  const rows = (Array.isArray(data) ? data : []) as IcsEventRow[];
+  const name = rows[0]?.firm_name ? `${rows[0].firm_name} — Coram` : 'Coram Diary';
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'inline; filename="coram-diary.ics"');
+  res.send(renderCalendarFeedIcs(rows, name));
+});
+
 router.use(requireAuth, requireFirmContext);
+
+router.get('/calendar-feed', async (req, res) => {
+  const { db, firmId } = firmContext(req);
+  const membershipId = req.firm!.membershipId;
+  const userId = req.auth.userId;
+  const existing = unwrap(await db.from('calendar_feeds')
+    .select('token, rotated_at')
+    .eq('firm_id', firmId).eq('membership_id', membershipId).maybeSingle());
+  if (existing?.token) {
+    return res.json({ data: { token: existing.token, rotatedAt: existing.rotated_at } });
+  }
+  const token = randomBytes(24).toString('hex');
+  const created = unwrap(await db.from('calendar_feeds')
+    .insert({ firm_id: firmId, membership_id: membershipId, user_id: userId, token })
+    .select('token, rotated_at')
+    .single());
+  if (!created) throw new HttpError(500, 'Could not create calendar feed.');
+  res.status(201).json({ data: { token: created.token, rotatedAt: created.rotated_at } });
+});
+
+router.post('/calendar-feed/rotate', async (req, res) => {
+  const { db, firmId } = firmContext(req);
+  const membershipId = req.firm!.membershipId;
+  const userId = req.auth.userId;
+  const token = randomBytes(24).toString('hex');
+  const updated = unwrap(await db.from('calendar_feeds')
+    .upsert(
+      { firm_id: firmId, membership_id: membershipId, user_id: userId, token, rotated_at: new Date().toISOString() },
+      { onConflict: 'firm_id,membership_id' },
+    )
+    .select('token, rotated_at')
+    .single());
+  if (!updated) throw new HttpError(500, 'Could not rotate calendar feed.');
+  res.json({ data: { token: updated.token, rotatedAt: updated.rotated_at } });
+});
 
 router.get('/', async (req, res) => {
   const { db, firmId } = firmContext(req);

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboard, ListTodo, LogOut, Menu, Mic, Search, Settings, Users } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
 import { Brand } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
@@ -49,9 +49,8 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 const tabs = [
-  { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Clerk', href: '/dashboard/capture', icon: Mic },
-  { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+  { name: 'Clerk', href: '/dashboard/capture', icon: MessageCircle },
+  { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
 ];
 

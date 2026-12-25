@@ -2,21 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, CalendarPlus, Check, ExternalLink, ImageUp, Loader2, Mic, Plus, Send, Square, Undo2, X } from 'lucide-react';
+import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, ImageUp, Loader2, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
 import { eventTypeLabels, isLegalDate } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge, Select, toOptions } from '@/components/ui/kit';
-import { api, clientsApi, diaryApi, mattersApi, tasksApi, workItemsApi } from '@/lib/api';
+import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, tasksApi, workItemsApi } from '@/lib/api';
 import { buildGoogleCalendarUrl, downloadIcs, type CalendarEventInput } from '@/lib/calendar';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventType, MatterPriority, TaskStatus } from '@/types/api';
 
-type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'work_item' | 'update_task';
+type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'work_item' | 'update_task' | 'cancel_diary_event';
 type Item = {
   id: string;
   kind: ActionKind;
@@ -29,6 +30,7 @@ type Item = {
   matterId: string;
   clientId?: string;
   taskId?: string;
+  eventId?: string;
   matterTypeId?: string;
   contactInfo?: string;
   location?: string;
@@ -46,6 +48,8 @@ type Entry = {
   role: 'user' | 'clerk';
   text: string;
   imageUrl?: string;
+  steps?: string[];
+  followUps?: string[];
 };
 
 type Speech = {
@@ -63,6 +67,7 @@ const kindLabels: Record<ActionKind, string> = {
   matter: 'New matter',
   work_item: 'Work queue item',
   update_task: 'Update task',
+  cancel_diary_event: 'Cancel diary event',
   ...eventTypeLabels,
 };
 
@@ -106,6 +111,15 @@ export default function ClerkPage() {
   const [dictation, setDictation] = useState(false);
   const [dictating, setDictating] = useState<Speech | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [threadsOpen, setThreadsOpen] = useState(false);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+
+  const threadsQuery = useQuery({
+    queryKey: ['clerk-threads'],
+    queryFn: captureThreadsApi.list,
+    enabled: threadsOpen,
+  });
 
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -115,17 +129,59 @@ export default function ClerkPage() {
 
   const scrollEnd = () => requestAnimationFrame(() => bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
 
+  const startNewChat = () => {
+    setThreadId(null);
+    setEntries([]);
+    setItems([]);
+    setProblem(null);
+    setThreadsOpen(false);
+  };
+
+  const openThread = async (id: string) => {
+    setThreadsOpen(false);
+    setWorking('Loading conversation');
+    setProblem(null);
+    try {
+      const { thread, messages } = await captureThreadsApi.get(id);
+      setThreadId(thread.id);
+      setEntries(messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        text: m.content,
+        steps: Array.isArray(m.steps) ? m.steps : undefined,
+        followUps: Array.isArray(m.follow_ups) ? m.follow_ups : undefined,
+      })));
+      setItems([]);
+      scrollEnd();
+    } catch (error) {
+      setProblem({ message: getErrorMessage(error) });
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const deleteThread = async (id: string) => {
+    try {
+      await captureThreadsApi.remove(id);
+      if (threadId === id) startNewChat();
+      void threadsQuery.refetch();
+    } catch (error) {
+      setProblem({ message: getErrorMessage(error) });
+    }
+  };
+
   const save = async (x: Item) => {
     const when = x.date ? fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone) : undefined;
-    const isDiary = x.kind !== 'task' && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'work_item' && x.kind !== 'update_task';
+    const isDiary = x.kind !== 'task' && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'work_item' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event';
     if (isDiary && !when) return edit(x.id, { error: 'Add a date first.' });
     if (x.kind === 'update_task' && !x.taskId) return edit(x.id, { error: 'Select which task to update.' });
+    if (x.kind === 'cancel_diary_event' && !x.eventId) return edit(x.id, { error: 'Could not identify which event to cancel.' });
 
     edit(x.id, { saving: true, error: undefined });
     const title = x.title.trim().slice(0, 180);
 
     try {
-      let savedId = x.taskId ?? '';
+      let savedId = x.taskId ?? x.eventId ?? '';
       if (x.kind === 'task') {
         const res = await tasksApi.create({
           title,
@@ -144,6 +200,8 @@ export default function ClerkPage() {
           status: (x.status as TaskStatus) || undefined,
           assignedToMembershipId: x.memberId || undefined,
         });
+      } else if (x.kind === 'cancel_diary_event') {
+        await diaryApi.update(x.eventId!, { status: 'cancelled' });
       } else if (x.kind === 'client') {
         const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined });
         savedId = res.data.data.id;
@@ -192,10 +250,14 @@ export default function ClerkPage() {
   };
 
   const undo = async (x: Item) => {
-    if (!x.savedId || (x.kind !== 'task' && !eventTypeLabels[x.kind as DiaryEventType])) return;
+    if (!x.savedId || (x.kind !== 'task' && x.kind !== 'cancel_diary_event' && !eventTypeLabels[x.kind as DiaryEventType])) return;
     edit(x.id, { saving: true, error: undefined });
     try {
-      await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
+      if (x.kind === 'cancel_diary_event') {
+        await diaryApi.update(x.savedId, { status: 'scheduled' });
+      } else {
+        await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
+      }
       setItems((all) => all.filter((y) => y.id !== x.id));
       void refresh();
     } catch (error) {
@@ -204,19 +266,42 @@ export default function ClerkPage() {
   };
 
   const read = async (note: string, image?: { mediaType: string; data: string }, previewUrl?: string) => {
+    const historyPayload = entries.slice(-10).map((e) => ({ role: e.role, text: e.text.slice(0, 1500) }));
     if (note.trim() || previewUrl) {
       setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text: note.trim() || 'Sent a photo', imageUrl: previewUrl }]);
       scrollEnd();
     }
-    setWorking(image ? 'Reading photo' : 'Preparing actions');
+    setWorking(image ? 'Reading photo' : 'Thinking');
     setProblem(null);
 
     try {
+      let activeThreadId = threadId;
+      if (!activeThreadId) {
+        try {
+          const created = await captureThreadsApi.create((note.trim() || 'Photo note').slice(0, 60));
+          activeThreadId = created.id;
+          setThreadId(created.id);
+        } catch {
+          // Thread persistence is best-effort; never block Clerk action.
+        }
+      }
       const today = `${toLocalInput(new Date(), timezone)} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: timezone })})`;
-      const { data } = await api.post<{ reply?: string; data: Omit<Item, 'id'>[] }>('/capture', { text: note, image, today });
+      const { data } = await api.post<{ reply?: string; steps?: string[]; followUps?: string[]; data: Omit<Item, 'id'>[] }>('/capture', {
+        text: note,
+        image,
+        today,
+        ...(activeThreadId ? { threadId: activeThreadId } : {}),
+        ...(historyPayload.length ? { history: historyPayload } : {}),
+      });
       const found = data.data.map((x) => ({ ...x, id: crypto.randomUUID() }));
-      if (data.reply) {
-        setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'clerk', text: data.reply! }]);
+      if (data.reply || (data.steps && data.steps.length) || (data.followUps && data.followUps.length)) {
+        setEntries((prev) => [...prev, {
+          id: crypto.randomUUID(),
+          role: 'clerk',
+          text: data.reply || (found.length ? 'Here is what I prepared for you:' : 'I found nothing to save in that.'),
+          steps: data.steps,
+          followUps: data.followUps,
+        }]);
       } else if (!found.length) {
         setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'clerk', text: 'I found nothing to save in that.' }]);
       }
@@ -226,7 +311,7 @@ export default function ClerkPage() {
 
       if (readAuto() && found.length) {
         for (const x of found) {
-          const isSafe = !x.unsure && !isLegalDate(x.kind) && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'update_task' && x.quoteVerified !== false;
+          const isSafe = !x.unsure && !isLegalDate(x.kind) && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event' && x.quoteVerified !== false;
           if (isSafe && (x.kind === 'task' || x.date)) await save(x);
         }
       }
@@ -304,8 +389,24 @@ export default function ClerkPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-36 lg:pb-24">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Clerk</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Clerk</h1>
+          <button
+            type="button"
+            onClick={() => setThreadsOpen(true)}
+            aria-label="Conversation history"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <History className="h-4 w-4" />
+          </button>
+          {entries.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={startNewChat}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New
+            </Button>
+          )}
+        </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>Auto-save</span>
           <input
@@ -325,18 +426,18 @@ export default function ClerkPage() {
       {entries.length === 0 && items.length === 0 && !working && (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
           <p className="text-sm text-muted-foreground">
-            Send a voice note, diary photo, or message to add court dates, calendar events, tasks, clients, matters, and queue items.
+            Ask Coram to add or cancel diary dates, manage tasks, check your schedule, or read a voice note or diary photo.
           </p>
           <div className="flex flex-wrap gap-2">
             {[
               'Add court hearing next Friday at 9am',
               'Put client call on my calendar tomorrow at 2pm',
-              'Create a high-priority task to file affidavit',
+              'What is coming up on my diary this week?',
             ].map((prompt) => (
               <button
                 key={prompt}
                 type="button"
-                onClick={() => setText(prompt)}
+                onClick={() => void read(prompt)}
                 className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
               >
                 {prompt}
@@ -348,15 +449,89 @@ export default function ClerkPage() {
 
       {/* Conversation stream */}
       {entries.length > 0 && (
-        <div className="space-y-3">
-          {entries.map((e) => (
-            <div key={e.id} className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-lg text-sm leading-relaxed'}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
-              <p>{e.text}</p>
-            </div>
-          ))}
+        <div className="space-y-4">
+          {entries.map((e, idx) => {
+            const isOpen = Boolean(expandedSteps[e.id]);
+            const isLatest = idx === entries.length - 1;
+            return (
+              <div key={e.id} className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-xl space-y-2 text-sm leading-relaxed'}>
+                {e.role === 'clerk' && e.steps && e.steps.length > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSteps((s) => ({ ...s, [e.id]: !s[e.id] }))}
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <span>{e.steps.length} step{e.steps.length === 1 ? '' : 's'}</span>
+                      <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <ul className="mt-1.5 space-y-1 border-l border-border pl-3 text-xs text-muted-foreground">
+                        {e.steps.map((step, i) => <li key={i}>{step}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
+                <p>{e.text}</p>
+                {e.role === 'clerk' && isLatest && e.followUps && e.followUps.length > 0 && !working && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {e.followUps.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => void read(chip)}
+                        className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
+      )}
+
+      {threadsOpen && (
+        <Modal open onClose={() => setThreadsOpen(false)} title="Conversations">
+          <div className="space-y-3">
+            <Button className="w-full" onClick={startNewChat}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New chat
+            </Button>
+            {threadsQuery.isLoading ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>
+            ) : (threadsQuery.data ?? []).length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">No saved conversations yet.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {(threadsQuery.data ?? []).map((t) => (
+                  <li key={t.id} className="flex items-center gap-2 px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void openThread(t.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-sm font-medium">{t.title}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(t.updated_at, timezone)}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteThread(t.id)}
+                      aria-label={`Delete ${t.title}`}
+                      className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Modal>
       )}
 
       {/* Live status / errors */}
@@ -501,7 +676,7 @@ export default function ClerkPage() {
                       )}
                     </>
                   )}
-                  {(x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType])) && (
+                  {(x.kind === 'task' || x.kind === 'cancel_diary_event' || Boolean(eventTypeLabels[x.kind as DiaryEventType])) && (
                     <Button variant="ghost" size="sm" disabled={x.saving} onClick={() => void undo(x)}>
                       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Undo
