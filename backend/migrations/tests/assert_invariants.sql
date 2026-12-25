@@ -11,7 +11,9 @@ BEGIN
   IF n > 0 THEN RAISE EXCEPTION 'anon holds % table grants', n; END IF;
 
   SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
-  WHERE s.nspname = 'chambers' AND has_function_privilege('anon', p.oid, 'EXECUTE');
+  WHERE s.nspname = 'chambers' AND has_function_privilege('anon', p.oid, 'EXECUTE')
+    -- Calendar apps cannot sign in: this one function is protected by a secret token.
+    AND p.oid <> 'chambers.get_calendar_feed_events(text)'::regprocedure;
   IF n > 0 THEN RAISE EXCEPTION 'anon can execute % functions', n; END IF;
 
   SELECT count(*) INTO n FROM chambers.tasks

@@ -69,6 +69,10 @@ It deliberately does not copy, rename or alter existing `public` tables, and doe
 
 Invitations can only be accepted by an account whose email is confirmed, so keep email confirmation switched on in Supabase Auth.
 
+## 008 — Calendar feed ownership
+
+`008_calendar_feed_ownership.sql` limits each calendar feed to the member who created it, removes feeds that break that rule, and stops feeds for inactive firms. It also gives `anon` usage on the `chambers` schema so calendar apps can reach the feed function. Apply it wherever 007 has been applied.
+
 ## Tests
 
 `tests/run.sh` applies every migration to an empty PostgreSQL database (with a minimal Supabase stand-in), then runs the isolation, workflow and invariant tests. Never run it against a real project.
