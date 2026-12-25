@@ -87,3 +87,16 @@
 .shimmer { color: transparent; background: linear-gradient(90deg, #8a8780 35%, currentcolor 50%, #8a8780 65%); background: linear-gradient(90deg, #77746d 35%, #c96846 50%, #77746d 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: inherit; background: none; } }
+
+/* iOS Safari gives date and time inputs their own width, which spills out of cards. */
+input:is([type='date'], [type='time'], [type='datetime-local']) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}

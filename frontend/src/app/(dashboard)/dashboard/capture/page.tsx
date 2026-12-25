@@ -580,8 +580,14 @@ export default function ClerkPage() {
                     <Input className="sm:col-span-2" aria-label="Title" value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
                     {(x.kind !== 'client' && x.kind !== 'matter') && (
                       <>
-                        <Input type="date" aria-label="Date" value={x.date ?? ''} onChange={(e) => edit(x.id, { date: e.target.value })} />
-                        <Input type="time" aria-label="Time" value={x.time ?? ''} onChange={(e) => edit(x.id, { time: e.target.value })} />
+                        <label className="block min-w-0 space-y-1 text-xs text-muted-foreground">
+                          Date
+                          <Input type="date" className="text-foreground" value={x.date ?? ''} onChange={(e) => edit(x.id, { date: e.target.value })} />
+                        </label>
+                        <label className="block min-w-0 space-y-1 text-xs text-muted-foreground">
+                          Time
+                          <Input type="time" className="text-foreground" value={x.time ?? ''} onChange={(e) => edit(x.id, { time: e.target.value })} />
+                        </label>
                         <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
                           <option value="">Me</option>
                           {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
