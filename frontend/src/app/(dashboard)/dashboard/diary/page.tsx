@@ -2,9 +2,10 @@
 
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarArrowDown, ChevronLeft, ChevronRight, Copy, Link2, Plus, RefreshCw } from 'lucide-react';
+import { CalendarArrowDown, CalendarSync, ChevronLeft, ChevronRight, Copy, Link2, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { DiaryDialog, EventList, eventTypeLabels } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Empty, Failed, Loading, LoadMore, PageHeader, Panel, Select, toOptions } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
@@ -58,10 +59,9 @@ function CalendarSyncPanel() {
   };
 
   return (
-    <Panel title="Auto-sync to phone calendar">
-      <div className="space-y-3 p-4 text-sm">
-        <p className="text-xs text-muted-foreground">
-          Subscribe once in Apple Calendar, Google Calendar, or Outlook. New hearings and diary events sync automatically.
+      <div className="space-y-3 text-sm">
+        <p className="text-muted-foreground">
+          Subscribe once and new hearings appear in your phone calendar.
         </p>
         {feed.isLoading ? <Loading /> : feed.isError ? <Failed error={feed.error} retry={() => void feed.refetch()} /> : (
           <>
@@ -71,13 +71,13 @@ function CalendarSyncPanel() {
                 <Button asChild size="sm">
                   <a href={webcalUrl}>
                     <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Subscribe (Apple)
+                    Subscribe on iPhone
                   </a>
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={() => void copyUrl()}>
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                Copy URL (Google)
+                Copy link for Google
               </Button>
               <Button size="sm" variant="ghost" disabled={rotating} onClick={() => void rotate()}>
                 <RefreshCw className={cn('h-3.5 w-3.5', rotating && 'animate-spin')} aria-hidden="true" />
@@ -87,7 +87,6 @@ function CalendarSyncPanel() {
           </>
         )}
       </div>
-    </Panel>
   );
 }
 
@@ -116,27 +115,13 @@ function Month() {
     setSelected(`${next}-01`);
   };
   const title = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, index, 1)));
-  const monthEvents = (query.data?.data ?? []).filter((e) => e.status === 'scheduled');
 
   return (
     <>
       <Panel>
         <div className="flex items-center justify-between border-b border-border px-2 py-2">
           <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => move(-1)}><ChevronLeft /></Button>
-          <div className="flex items-center gap-2">
-            <h2 className="font-serif text-lg">{title}</h2>
-            {monthEvents.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => downloadIcs(monthEvents.map(toCalEvent), `coram-${month}.ics`)}
-                aria-label="Export month to calendar"
-              >
-                <CalendarArrowDown className="h-4 w-4" />
-                <span className="hidden sm:inline">Export .ics</span>
-              </Button>
-            )}
-          </div>
+          <h2 className="text-lg font-semibold">{title}</h2>
           <Button variant="ghost" size="icon" aria-label="Next month" onClick={() => move(1)}><ChevronRight /></Button>
         </div>
         <div className="grid grid-cols-7 gap-px p-2 text-center text-sm">
@@ -148,9 +133,9 @@ function Month() {
             return (
               <button key={key} type="button" onClick={() => setSelected(key)} aria-pressed={selected === key}
                 aria-label={`${formatDate(`${key}T12:00:00Z`, 'UTC')}, ${count} events`}
-                className={cn('flex h-12 flex-col items-center justify-center rounded-md hover:bg-muted', selected === key && 'bg-muted ring-1 ring-ring', key === today && 'font-bold text-brass')}>
+                className={cn('flex h-12 flex-col items-center justify-center gap-1 rounded-lg hover:bg-muted', key === today && 'font-bold text-brass', selected === key && 'bg-foreground text-background hover:bg-foreground')}>
                 {item + 1}
-                <span className="h-4 text-[10px] leading-4 text-muted-foreground">{count ? `${count} •` : ''}</span>
+                <span className={cn('h-1.5 w-1.5 rounded-full', count ? 'bg-current' : 'bg-transparent')} />
               </button>
             );
           })}
@@ -158,7 +143,7 @@ function Month() {
       </Panel>
       <Panel title={formatDate(`${selected}T12:00:00Z`, 'UTC')}>
         {query.isLoading ? <Loading /> : query.isError ? <Failed error={query.error} retry={() => void query.refetch()} />
-          : byDay.get(selected) ? <EventList events={byDay.get(selected)!} /> : <Empty title="Nothing on this day" />}
+          : byDay.get(selected) ? <EventList events={byDay.get(selected)!} days={false} /> : <Empty title="Nothing on this day" />}
       </Panel>
     </>
   );
@@ -177,29 +162,27 @@ function Agenda() {
     from: when === 'upcoming' ? startOfToday : undefined,
     to: when === 'past' ? startOfToday : undefined,
   });
-  const exportable = list.rows.filter((e) => e.status === 'scheduled');
+  const [filtering, setFiltering] = useState(false);
+  const showFilters = filtering || Boolean(type || verification || when !== 'upcoming');
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 [&>input]:col-span-2 sm:grid-cols-4 sm:[&>input]:col-span-1">
-        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search diary" aria-label="Search diary" className="h-10" />
-        <Select aria-label="Period" value={when} onChange={(event) => setWhen(event.target.value)}>
-          <option value="upcoming">Today onwards</option><option value="past">Before today</option><option value="">All dates</option>
-        </Select>
-        <Select aria-label="Type" value={type} onChange={(event) => setType(event.target.value)}>
-          <option value="">All types</option>
-          {toOptions(eventTypeLabels).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </Select>
-        <Select aria-label="Verification" value={verification} onChange={(event) => setVerification(event.target.value)}>
-          <option value="">Any verification</option><option value="unverified">Unverified</option><option value="verified">Verified</option><option value="disputed">Disputed</option>
-        </Select>
+      <div className="flex gap-2">
+        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search diary" aria-label="Search diary" className="h-11 sm:h-10" />
+        <Button variant="outline" size="icon" aria-label="Filters" aria-expanded={showFilters} onClick={() => setFiltering((v) => !v)}><SlidersHorizontal aria-hidden="true" /></Button>
       </div>
-      {exportable.length > 0 && (
-        <div className="flex justify-end">
-          <Button variant="outline" size="sm" onClick={() => downloadIcs(exportable.map(toCalEvent), 'coram-diary.ics')}>
-            <CalendarArrowDown className="h-4 w-4" />
-            Export {exportable.length} to Calendar (.ics)
-          </Button>
+      {showFilters && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <Select aria-label="Period" value={when} onChange={(event) => setWhen(event.target.value)}>
+            <option value="upcoming">Today onwards</option><option value="past">Before today</option><option value="">All dates</option>
+          </Select>
+          <Select aria-label="Type" value={type} onChange={(event) => setType(event.target.value)}>
+            <option value="">All types</option>
+            {toOptions(eventTypeLabels).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </Select>
+          <Select aria-label="Verification" value={verification} onChange={(event) => setVerification(event.target.value)}>
+            <option value="">Any verification</option><option value="unverified">Unverified</option><option value="verified">Verified</option><option value="disputed">Disputed</option>
+          </Select>
         </div>
       )}
       <Panel>
@@ -211,28 +194,45 @@ function Agenda() {
   );
 }
 
+function CalendarSheet({ onClose }: { onClose: () => void }) {
+  const { timezone } = useWorkspace();
+  const from = fromLocalInput(`${dayKey(new Date(), timezone)}T00:00`, timezone);
+  const upcoming = useQuery({ queryKey: ['diary', 'export', from], queryFn: () => diaryApi.list({ from, status: 'scheduled', limit: 200 }) });
+  const events = upcoming.data?.data ?? [];
+  return (
+    <Modal open onClose={onClose} title="Phone calendar">
+      <CalendarSyncPanel />
+      <Button variant="outline" className="mt-4 w-full" disabled={!events.length} onClick={() => downloadIcs(events.map(toCalEvent), 'coram-diary.ics')}>
+        <CalendarArrowDown aria-hidden="true" />
+        Download upcoming dates
+      </Button>
+    </Modal>
+  );
+}
+
 export default function DiaryPage() {
   const [view, setView] = useState<'agenda' | 'month'>('agenda');
   const [creating, setCreating] = useState(false);
-  const [showSync, setShowSync] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   return (
     <>
-      <PageHeader title="Diary" description="Hearings, deadlines and appointments." action={<Button onClick={() => setCreating(true)}><Plus /> Add event</Button>} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
+      <PageHeader title="Diary" action={<Button onClick={() => setCreating(true)}><Plus /> Add event</Button>} />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex rounded-xl bg-muted p-1">
           {(['agenda', 'month'] as const).map((item) => (
-            <Button key={item} size="sm" variant={view === item ? 'default' : 'outline'} aria-pressed={view === item} onClick={() => setView(item)}>
+            <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}
+              className={cn('h-9 rounded-lg px-4 text-sm font-medium', view === item ? 'bg-card shadow-sm' : 'text-muted-foreground')}>
               {item === 'agenda' ? 'Agenda' : 'Month'}
-            </Button>
+            </button>
           ))}
         </div>
-        <Button size="sm" variant={showSync ? 'default' : 'outline'} aria-pressed={showSync} onClick={() => setShowSync((v) => !v)}>
-          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Sync calendar
+        <Button variant="ghost" onClick={() => setSyncing(true)}>
+          <CalendarSync aria-hidden="true" />
+          Phone calendar
         </Button>
       </div>
-      {showSync && <CalendarSyncPanel />}
       {view === 'agenda' ? <Agenda /> : <Month />}
+      {syncing && <CalendarSheet onClose={() => setSyncing(false)} />}
       {creating && <DiaryDialog onClose={() => setCreating(false)} />}
     </>
   );

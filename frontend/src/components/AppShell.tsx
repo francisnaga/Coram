@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, ClipboardList, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
 import { Brand } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
@@ -22,7 +22,6 @@ const navigation = [
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
   { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
-  { name: 'Documents', href: '/dashboard/documents', icon: FileText },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
@@ -49,6 +48,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 const tabs = [
+  { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Clerk', href: '/dashboard/capture', icon: MessageCircle },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
@@ -70,29 +70,25 @@ function TabBar({ onMore }: { onMore: () => void }) {
               key={tab.href}
               href={tab.href}
               aria-current={active ? 'page' : undefined}
-              aria-label={tab.name}
-              title={tab.name}
               className={cn(
-                'flex h-11 flex-1 items-center justify-center rounded-full transition-colors',
+                'flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] leading-none transition-colors',
                 active
                   ? 'bg-muted text-foreground shadow-sm'
                   : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
               )}
             >
               <tab.icon className={cn('h-5 w-5', active && 'stroke-[2.25]')} aria-hidden="true" />
-              <span className="sr-only">{tab.name}</span>
+              {tab.name}
             </Link>
           );
         })}
         <button
           type="button"
           onClick={onMore}
-          aria-label="More"
-          title="More"
-          className="flex h-11 flex-1 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          className="flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] leading-none text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
-          <span className="sr-only">More</span>
+          More
         </button>
       </nav>
     </div>

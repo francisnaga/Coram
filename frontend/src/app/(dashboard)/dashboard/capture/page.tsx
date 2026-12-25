@@ -448,7 +448,7 @@ export default function ClerkPage() {
             type="button"
             onClick={() => setThreadsOpen(true)}
             aria-label="Conversation history"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <History className="h-4 w-4" />
           </button>
@@ -465,22 +465,24 @@ export default function ClerkPage() {
             type="checkbox"
             role="switch"
             checked={auto}
-            className="h-4 w-4 accent-[var(--primary)]"
+            className="peer sr-only"
             onChange={(e) => {
               try { window.localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* ignore */ }
               window.dispatchEvent(new Event(AUTO_EVENT));
             }}
           />
+          <span aria-hidden="true" className="relative h-6 w-10 rounded-full bg-input transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
         </label>
       </div>
 
       {/* Empty prompt */}
       {entries.length === 0 && items.length === 0 && !working && (
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
-          <p className="text-sm text-muted-foreground">
-            Ask Coram to add or cancel diary dates, manage tasks, check your schedule, or read a voice note or diary photo.
-          </p>
-          <div className="flex flex-wrap gap-2">
+        <div className="flex min-h-[55dvh] flex-col justify-end gap-6">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <Mark className="h-10 w-10 text-primary" />
+            <p className="text-xl font-semibold tracking-tight">What should I record?</p>
+          </div>
+          <div className="divide-y divide-border">
             {[
               'Add court hearing next Friday at 9am',
               'Put client call on my calendar tomorrow at 2pm',
@@ -490,9 +492,10 @@ export default function ClerkPage() {
                 key={prompt}
                 type="button"
                 onClick={() => void read(prompt)}
-                className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary"
               >
                 {prompt}
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -674,7 +677,7 @@ export default function ClerkPage() {
                 {x.error && <p role="alert" className="text-xs text-destructive">{x.error}</p>}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <Button size="sm" onClick={() => void save(x)} disabled={x.saving || x.title.trim().length < 2}>
+                  <Button size="sm" variant={waiting.length > 1 ? 'outline' : 'default'} onClick={() => void save(x)} disabled={x.saving || x.title.trim().length < 2}>
                     {x.saving ? 'Saving…' : 'Approve'}
                   </Button>
                   {!x.unsure && (
@@ -688,7 +691,7 @@ export default function ClerkPage() {
             );
           })}
           {waiting.length > 1 && (
-            <Button variant="outline" size="sm" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting) await save(x); }}>
+            <Button className="w-full" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting) await save(x); }}>
               Approve all
             </Button>
           )}
@@ -716,9 +719,7 @@ export default function ClerkPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium break-words">{x.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {kindLabels[x.kind]}
-                    {x.date ? ` · ${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : ''}
-                    {x.location ? ` · ${x.location}` : ''}
+                    {[kindLabels[x.kind], x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
                   </p>
                 </div>
                 <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
@@ -731,13 +732,13 @@ export default function ClerkPage() {
                         aria-label={`Add ${x.title} to calendar`}
                       >
                         <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        .ics
+                        Phone calendar
                       </Button>
                       {googleUrl && (
                         <Button asChild variant="ghost" size="sm">
                           <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add ${x.title} to Google Calendar`}>
                             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            Google
+                            Google Calendar
                           </a>
                         </Button>
                       )}
@@ -806,6 +807,7 @@ export default function ClerkPage() {
             </div>
           ) : (
             <form
+              onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
               className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/80 bg-card/92 p-1.5 shadow-lg backdrop-blur-xl"
               onSubmit={(e) => {
                 e.preventDefault();

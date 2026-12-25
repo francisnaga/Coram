@@ -100,12 +100,14 @@ type FormDialogProps = {
   fields: Field[];
   initial: FormValues;
   submitLabel: string;
+  /** Other things that can be done with this record, under the form. */
+  actions?: { label: string; run: () => void }[];
   onSubmit: (values: FormValues) => Promise<unknown>;
   onClose: () => void;
 };
 
 /** Mount only while open, so every opening starts from `initial`. */
-export function FormDialog({ title, description, fields, initial, submitLabel, onSubmit, onClose }: FormDialogProps) {
+export function FormDialog({ title, description, fields, initial, submitLabel, actions, onSubmit, onClose }: FormDialogProps) {
   const [values, setValues] = useState<FormValues>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,6 +168,7 @@ export function FormDialog({ title, description, fields, initial, submitLabel, o
         <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
+          {actions?.map((action) => <Button key={action.label} type="button" variant="ghost" className="sm:mr-auto sm:order-first" onClick={action.run} disabled={busy}>{action.label}</Button>)}
         </div>
       </form>
     </Modal>

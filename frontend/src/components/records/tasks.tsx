@@ -1,13 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Badge, FormDialog, toOptions, type Field, type FormValues } from '@/components/ui/kit';
+import { Check } from 'lucide-react';
+import { FormDialog, toOptions, type Field, type FormValues } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { tasksApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
-import { formatDateTime, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
+import { formatDateTime, fromLocalInput, priorityLabels, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { MatterPriority, TaskRecord, TaskStatus } from '@/types/api';
 
@@ -99,26 +98,31 @@ export function TaskList({ tasks }: { tasks: TaskRecord[] }) {
 
   return (
     <>
-      <ul className="@container divide-y divide-border">
-        {tasks.map((task) => (
-          <li key={task.id} className="flex flex-col gap-2 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold">{task.title}</p>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {isOverdue(task) && <Badge tone="danger">Overdue</Badge>}
-                {task.priority !== 'normal' && <Badge tone={priorityTone[task.priority]}>{priorityLabels[task.priority]}</Badge>}
-                {task.status !== 'open' && <Badge>{taskStatusLabels[task.status]}</Badge>}
-                <span>{task.due_at ? `Due ${formatDateTime(task.due_at, timezone)}` : 'No due date'}</span>
-                <span>{members.name(task.assigned_to_membership_id)}</span>
-                {task.matters && <Link className="text-brass hover:underline" href={`/dashboard/matters/${task.matters.id}`}>{task.matters.reference}</Link>}
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button variant="outline" size="sm" onClick={() => setEditing(task)}>Edit</Button>
-              {isOpenTask(task) && <Button size="sm" variant="outline" disabled={busy === task.id} onClick={() => void complete(task)}>Complete</Button>}
-            </div>
-          </li>
-        ))}
+      <ul className="divide-y divide-border">
+        {tasks.map((task) => {
+          const done = !isOpenTask(task);
+          const meta = [
+            task.due_at ? `Due ${formatDateTime(task.due_at, timezone)}` : null,
+            members.name(task.assigned_to_membership_id),
+            task.matters?.reference,
+            task.status !== 'open' ? taskStatusLabels[task.status] : null,
+          ].filter(Boolean).join(', ');
+          return (
+            <li key={task.id} className="flex items-start">
+              <button type="button" aria-label={`Complete ${task.title}`} disabled={done || busy === task.id} onClick={() => void complete(task)} className="group py-3 pl-4 pr-3">
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${done ? 'border-success bg-success text-card' : 'border-muted-foreground/60 group-hover:border-foreground'} ${busy === task.id ? 'animate-pulse bg-muted' : ''}`}>
+                  {done && <Check className="h-3 w-3" aria-hidden="true" />}
+                </span>
+              </button>
+              <button type="button" onClick={() => setEditing(task)} className="min-w-0 flex-1 py-3 pr-4 text-left hover:bg-muted/50 active:bg-muted">
+                <span className={`block text-sm font-semibold break-words ${done ? 'text-muted-foreground line-through' : ''}`}>{task.title}</span>
+                <span className={`block text-xs ${isOverdue(task) ? 'text-destructive' : 'text-muted-foreground'}`}>
+                  {isOverdue(task) ? 'Overdue. ' : ''}{task.priority === 'high' || task.priority === 'urgent' ? `${priorityLabels[task.priority]} priority. ` : ''}{meta}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
     </>

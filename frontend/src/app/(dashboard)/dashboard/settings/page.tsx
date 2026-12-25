@@ -61,7 +61,7 @@ export default function SettingsPage() {
                   <li key={invitation.id} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{invitation.email}</p>
-                      <p className="text-xs text-muted-foreground">{roleLabels[invitation.role]} · expires {formatDate(invitation.expires_at, timezone)}</p>
+                      <p className="text-xs text-muted-foreground">{roleLabels[invitation.role]}, expires {formatDate(invitation.expires_at, timezone)}</p>
                     </div>
                     <Button size="sm" variant="ghost" onClick={() => setConfirmation({
                       title: 'Cancel invitation?', body: invitation.email, label: 'Cancel invitation',

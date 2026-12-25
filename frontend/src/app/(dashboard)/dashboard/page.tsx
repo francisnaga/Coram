@@ -1,11 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight, Mic } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { TaskList } from '@/components/records/tasks';
 import { EventList } from '@/components/records/diary';
-import { Button } from '@/components/ui/button';
 import { Empty, Failed, Loading, PageHeader, Panel } from '@/components/ui/kit';
 import { diaryApi, tasksApi, workItemsApi } from '@/lib/api';
 import { dayKey, formatDateTime, fromLocalInput } from '@/lib/format';
@@ -52,20 +51,10 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeader
-        title="Today"
-        action={
-          <Button asChild size="sm">
-            <Link href="/dashboard/capture">
-              <Mic className="h-4 w-4" aria-hidden="true" />
-              Open clerk
-            </Link>
-          </Button>
-        }
-      />
+      <PageHeader title="Today" />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section title="Court diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">
-          {(rows) => <EventList events={rows} />}
+          {(rows) => <EventList events={rows} days={false} />}
         </Section>
         <Section title="Overdue tasks" href="/dashboard/tasks" query={overdue} empty="Nothing overdue" hideIfEmpty>
           {(rows) => <TaskList tasks={rows} />}

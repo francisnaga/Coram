@@ -1,18 +1,17 @@
 'use client';
 
 import { useDeferredValue, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog, Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, type Confirmation } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { clientsApi } from '@/lib/api';
-import { formatDate } from '@/lib/format';
 import { useList, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { ClientRecord } from '@/types/api';
 
 export default function ClientsPage() {
-  const { timezone, role } = useWorkspace();
+  const { role } = useWorkspace();
   const refresh = useRefresh();
   const toast = useToast();
   const [search, setSearch] = useState('');
@@ -50,15 +49,14 @@ export default function ClientsPage() {
             <>
               <ul className="divide-y divide-border">
                 {list.rows.map((client) => (
-                  <li key={client.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">{client.name}</p>
-                      <p className="break-words text-xs text-muted-foreground">{client.contact_info || 'No contact details'} · Added {formatDate(client.created_at, timezone)}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setEditing(client)}>Edit</Button>
-                      <Button size="sm" variant="ghost" onClick={() => toggleArchive(client)}>{client.archived_at ? 'Restore' : 'Archive'}</Button>
-                    </div>
+                  <li key={client.id}>
+                    <button type="button" onClick={() => setEditing(client)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold">{client.name}</span>
+                        {client.contact_info && <span className="block break-words text-xs text-muted-foreground">{client.contact_info}</span>}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -75,6 +73,7 @@ export default function ClientsPage() {
           ]}
           initial={{ name: current?.name ?? '', contact_info: current?.contact_info ?? '' }}
           submitLabel={current ? 'Save changes' : 'Add client'}
+          actions={current ? [{ label: current.archived_at ? 'Restore client' : 'Archive client', run: () => { setEditing(null); toggleArchive(current); } }] : undefined}
           onSubmit={async (values) => {
             const data = { name: values.name!, contact_info: values.contact_info! };
             if (current) await clientsApi.update(current.id, data);

@@ -16,7 +16,7 @@ export default function Home() {
         <Button asChild variant="outline"><Link href="/auth">Sign in</Link></Button>
       </header>
       <main className="flex-1 py-16 sm:py-24">
-        <h1 className="max-w-3xl font-serif text-4xl leading-tight sm:text-6xl">Run your chambers from one accountable record.</h1>
+        <h1 className="max-w-3xl font-serif text-4xl leading-tight sm:text-6xl">Matters, court dates and tasks for your chambers.</h1>
         <p className="mt-5 max-w-xl text-lg text-muted-foreground">Clients, matters, court dates and office work, with every person seeing only what they should.</p>
         <Button asChild size="lg" className="mt-8"><Link href="/auth">Get started</Link></Button>
         <ul className="mt-20 grid gap-8 border-t border-border pt-8 sm:grid-cols-3">
@@ -28,7 +28,7 @@ export default function Home() {
           ))}
         </ul>
       </main>
-      <footer className="border-t border-border py-6 text-xs text-muted-foreground">Coram · Practice operations for legal chambers</footer>
+      <footer className="border-t border-border py-6 text-xs text-muted-foreground">Coram</footer>
     </div>
   );
 }

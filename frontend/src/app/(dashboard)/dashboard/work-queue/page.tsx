@@ -1,15 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { useDeferredValue, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { TaskDialog } from '@/components/records/tasks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge, Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, toOptions, type Field } from '@/components/ui/kit';
+import { Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, toOptions, type Field } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { workItemsApi } from '@/lib/api';
-import { formatDateTime, priorityLabels, priorityTone } from '@/lib/format';
+import { formatDate, priorityLabels } from '@/lib/format';
 import { useList, useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { MatterPriority, WorkItemRecord, WorkItemSourceType, WorkItemStatus } from '@/types/api';
 
@@ -21,7 +20,7 @@ const statusLabels: Record<WorkItemStatus, string> = {
   new: 'New', in_review: 'In review', waiting: 'Waiting', triaged: 'Triaged', dismissed: 'Dismissed',
 };
 
-function ItemDialog({ item, onClose }: { item?: WorkItemRecord; onClose: () => void }) {
+function ItemDialog({ item, onClose, onTask }: { item?: WorkItemRecord; onClose: () => void; onTask?: () => void }) {
   const { membershipId } = useWorkspace();
   const matters = useMatterOptions();
   const members = useMembers();
@@ -47,7 +46,7 @@ function ItemDialog({ item, onClose }: { item?: WorkItemRecord; onClose: () => v
   return (
     <FormDialog
       title={item ? 'Triage' : 'New work item'}
-      description={item?.title}
+      description={[item?.title, item?.description].filter(Boolean).join('. ') || undefined}
       fields={fields}
       initial={{
         title: '', sourceType: 'client_instruction', description: '', note: '',
@@ -56,6 +55,7 @@ function ItemDialog({ item, onClose }: { item?: WorkItemRecord; onClose: () => v
         assignee: item?.assigned_to_membership_id ?? membershipId,
       }}
       submitLabel={item ? 'Save' : 'Add to queue'}
+      actions={onTask ? [{ label: 'Create task', run: onTask }] : undefined}
       onSubmit={async (values) => {
         const priority = values.priority as MatterPriority;
         if (item) {
@@ -108,25 +108,20 @@ export default function WorkQueuePage() {
             <>
               <ul className="divide-y divide-border">
                 {list.rows.map((item) => (
-                  <li key={item.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-sm font-semibold">{item.title}</p>
-                      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <Badge>{statusLabels[item.status]}</Badge>
-                        {item.priority !== 'normal' && <Badge tone={priorityTone[item.priority]}>{priorityLabels[item.priority]}</Badge>}
-                        <span>{sourceLabels[item.source_type]}</span>
-                        <span>{formatDateTime(item.received_at, timezone)}</span>
-                        <span>{members.name(item.assigned_to_membership_id)}</span>
-                        {item.matters && <Link href={`/dashboard/matters/${item.matters.id}`} className="text-brass hover:underline">{item.matters.reference}</Link>}
-                      </p>
-                      {item.description && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{item.description}</p>}
-                      {item.triage_note && <p className="text-xs text-muted-foreground">Note: {item.triage_note}</p>}
-                      {item.tasks?.map((task) => <p key={task.id} className="text-xs text-muted-foreground">Task: {task.title} ({task.status.replace('_', ' ')})</p>)}
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setDialog({ item })}>Triage</Button>
-                      {(item.status === 'new' || item.status === 'in_review' || item.status === 'waiting') && <Button size="sm" variant="outline" onClick={() => setDialog({ item, task: true })}>Create task</Button>}
-                    </div>
+                  <li key={item.id}>
+                    <button type="button" onClick={() => setDialog({ item })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold break-words">{item.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[sourceLabels[item.source_type], formatDate(item.received_at, timezone), members.name(item.assigned_to_membership_id), item.matters?.reference, item.status !== 'new' ? statusLabels[item.status] : null].filter(Boolean).join(', ')}
+                        </span>
+                        {(item.priority === 'high' || item.priority === 'urgent') && <span className="block text-xs text-warning">{priorityLabels[item.priority]} priority</span>}
+                        {item.description && <span className="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.description}</span>}
+                        {item.triage_note && <span className="block text-xs text-muted-foreground">Note: {item.triage_note}</span>}
+                        {item.tasks?.map((task) => <span key={task.id} className="block text-xs text-muted-foreground">Task: {task.title} ({task.status.replace('_', ' ')})</span>)}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -136,7 +131,8 @@ export default function WorkQueuePage() {
       </Panel>
       {dialog && (dialog.task && dialog.item
         ? <TaskDialog source={{ id: dialog.item.id, title: dialog.item.title, matterId: dialog.item.matter_id }} onClose={() => setDialog(null)} />
-        : <ItemDialog item={dialog.item} onClose={() => setDialog(null)} />)}
+        : <ItemDialog item={dialog.item} onClose={() => setDialog(null)}
+            onTask={dialog.item && ['new', 'in_review', 'waiting'].includes(dialog.item.status) ? () => setDialog({ item: dialog.item, task: true }) : undefined} />)}
     </>
   );
 }

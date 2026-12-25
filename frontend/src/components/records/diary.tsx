@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { AlertTriangle, CalendarPlus, ExternalLink, ShieldCheck } from 'lucide-react';
+import { CalendarPlus, ChevronRight, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, ConfirmDialog, FormDialog, toOptions, type Confirmation, type Field, type FormValues } from '@/components/ui/kit';
+import { Modal } from '@/components/ui/dialog';
+import { ConfirmDialog, FormDialog, toOptions, type Confirmation, type Field, type FormValues } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { diaryApi } from '@/lib/api';
 import { buildGoogleCalendarUrl, downloadIcs } from '@/lib/calendar';
-import { dayKey, formatDateTime, formatTime, fromLocalInput, toLocalInput } from '@/lib/format';
+import { dayKey, formatDate, formatDateTime, formatTime, fromLocalInput, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventRecord, DiaryEventType, DiarySourceType } from '@/types/api';
 
@@ -96,11 +97,21 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
   );
 }
 
-export function EventList({ events }: { events: DiaryEventRecord[] }) {
+/** "Today", "Tomorrow", then "Mon 28 Dec". */
+function dayHeading(value: string, timeZone: string) {
+  const key = dayKey(value, timeZone);
+  if (key === dayKey(new Date(), timeZone)) return 'Today';
+  if (key === dayKey(new Date(Date.now() + 86_400_000), timeZone)) return 'Tomorrow';
+  const year = key.slice(0, 4) === dayKey(new Date(), timeZone).slice(0, 4) ? undefined : 'numeric';
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year, timeZone }).format(new Date(value));
+}
+
+export function EventList({ events, days = true }: { events: DiaryEventRecord[]; days?: boolean }) {
   const { role, membershipId, timezone } = useWorkspace();
   const members = useMembers();
   const refresh = useRefresh();
   const toast = useToast();
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<DiaryEventRecord | null>(null);
   const [review, setReview] = useState<{ event: DiaryEventRecord; mode: 'verify' | 'dispute' } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -119,97 +130,96 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
     run: async () => { await diaryApi.update(event.id, { status }); await refresh(); toast(`Event ${status}.`); },
   });
 
+  /** One sheet at a time: close the details before opening the next step. */
+  const then = (next: () => void) => { setOpenId(null); next(); };
+
+  const when = (event: DiaryEventRecord) => {
+    const day = formatDate(event.starts_at, event.timezone);
+    if (event.all_day) return `${day}, all day`;
+    const end = event.ends_at
+      ? ` to ${dayKey(event.starts_at, event.timezone) === dayKey(event.ends_at, event.timezone) ? formatTime(event.ends_at, event.timezone) : formatDateTime(event.ends_at, event.timezone)}`
+      : '';
+    return `${day}, ${formatTime(event.starts_at, event.timezone)}${end}${event.timezone !== timezone ? ` (${event.timezone})` : ''}`;
+  };
+
+  const open = events.find((event) => event.id === openId);
+  const calEvent = open && {
+    id: open.id, title: open.title, startsAt: open.starts_at, endsAt: open.ends_at, allDay: open.all_day,
+    location: open.location, description: open.description || open.source_note, matterReference: open.matters?.reference,
+  };
+  const googleUrl = calEvent ? buildGoogleCalendarUrl(calEvent) : null;
+
   return (
     <>
-      <ul className="@container divide-y divide-border">
-        {events.map((event) => (
-          <li key={event.id} className="flex flex-col gap-3 px-4 py-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-semibold">{event.title}</p>
-              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>
-                  {event.all_day ? `${formatDateTime(event.starts_at, event.timezone).split(',')[0]} · All day` : formatDateTime(event.starts_at, event.timezone)}
-                  {!event.all_day && event.ends_at && ` – ${dayKey(event.starts_at, event.timezone) === dayKey(event.ends_at, event.timezone) ? formatTime(event.ends_at, event.timezone) : formatDateTime(event.ends_at, event.timezone)}`}
-                  {event.timezone !== timezone && ` (${event.timezone})`}
+      <ul className="divide-y divide-border">
+        {events.map((event, index) => {
+          const heading = days ? dayHeading(event.starts_at, event.timezone) : '';
+          const newDay = days && (index === 0 || dayHeading(events[index - 1]!.starts_at, events[index - 1]!.timezone) !== heading);
+          const off = event.status !== 'scheduled';
+          return (
+            <li key={event.id}>
+              {newDay && <h3 className="border-b border-border bg-muted/60 px-4 py-1.5 text-xs font-semibold">{heading}</h3>}
+              <button type="button" onClick={() => setOpenId(event.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+                <span className="w-12 shrink-0 self-start text-sm font-semibold">{event.all_day ? 'All day' : formatTime(event.starts_at, event.timezone)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-sm font-semibold break-words ${off ? 'text-muted-foreground line-through' : ''}`}>{event.title}</span>
+                  <span className="block text-xs text-muted-foreground break-words">{event.location || eventTypeLabels[event.event_type]}</span>
+                  {!off && event.verification_status === 'unverified' && <span className="block text-xs text-warning">Date not verified</span>}
+                  {!off && event.verification_status === 'disputed' && <span className="block text-xs text-destructive">Date disputed</span>}
                 </span>
-                {event.location && <span>{event.location}</span>}
-              </p>
-              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{eventTypeLabels[event.event_type]}</span>
-                {event.status !== 'scheduled' && <Badge>{event.status === 'completed' ? 'Completed' : 'Cancelled'}</Badge>}
-                {event.verification_status === 'verified' && <Badge tone="success"><ShieldCheck className="h-3 w-3" /> Verified</Badge>}
-                {event.verification_status === 'unverified' && <Badge tone="warning"><AlertTriangle className="h-3 w-3" /> Unverified date</Badge>}
-                {event.verification_status === 'disputed' && <Badge tone="danger"><AlertTriangle className="h-3 w-3" /> Disputed date</Badge>}
-                <span>{members.name(event.assigned_to_membership_id)}</span>
-                {event.matters && <Link className="text-brass hover:underline" href={`/dashboard/matters/${event.matters.id}`}>{event.matters.reference}</Link>}
-              </p>
-              {event.source_note && <p className="text-xs text-muted-foreground">{event.source_note}</p>}
-              {event.verification_status === 'verified' && (
-                <p className="text-xs text-muted-foreground">Verified by {members.name(event.verified_by_membership_id)} on {formatDateTime(event.verified_at, timezone)}: {event.verification_note}</p>
-              )}
-              {event.verification_status === 'disputed' && event.verification_note && <p className="text-xs text-destructive">Dispute: {event.verification_note}</p>}
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {event.status === 'scheduled' && (() => {
-                const calEvent = {
-                  id: event.id,
-                  title: event.title,
-                  startsAt: event.starts_at,
-                  endsAt: event.ends_at,
-                  allDay: event.all_day,
-                  location: event.location,
-                  description: event.description || event.source_note,
-                  matterReference: event.matters?.reference,
-                };
-                const googleUrl = buildGoogleCalendarUrl(calEvent);
-                return (
-                  <details className="text-sm">
-<summary className="cursor-pointer py-1.5 text-muted-foreground">Add to calendar</summary>
-<div className="flex gap-2 pt-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => downloadIcs([calEvent], `${event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'event'}.ics`)}
-                      aria-label={`Download ${event.title} for calendar`}
-                    >
-                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      .ics
-                    </Button>
-                    {googleUrl && (
-                      <Button asChild size="sm" variant="ghost">
-                        <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add ${event.title} to Google Calendar`}>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          Google
-                        </a>
-                      </Button>
-                    )}
-                  </div>
-</details>
-                );
-              })()}
-              {canVerify(event) && <Button size="sm" onClick={() => setReview({ event, mode: 'verify' })}>Verify</Button>}
-              <details className="text-sm">
-<summary className="cursor-pointer py-1.5 text-muted-foreground">More</summary>
-<div className="flex flex-wrap gap-2 pt-2">
-{canVerify(event) && event.verification_status !== 'disputed' && <Button size="sm" variant="outline" onClick={() => setReview({ event, mode: 'dispute' })}>Dispute</Button>}
-              {canManage(event) && event.status === 'scheduled' && (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setEditing(event)}>Edit</Button>
-                  <Button size="sm" variant="outline" onClick={() => setStatus(event, 'completed')}>Done</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setStatus(event, 'cancelled')}>Cancel</Button>
-                </>
-              )}
-</div>
-</details>
-            </div>
-          </li>
-        ))}
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
       </ul>
+
+      {open && calEvent && (
+        <Modal open onClose={() => setOpenId(null)} title={open.title}>
+          <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 text-sm [&_dt]:text-muted-foreground">
+            <dt>When</dt><dd>{when(open)}</dd>
+            <dt>Type</dt><dd>{eventTypeLabels[open.event_type]}</dd>
+            {open.location && <><dt>Location</dt><dd>{open.location}</dd></>}
+            {open.matters && <><dt>Matter</dt><dd><Link className="text-brass underline" href={`/dashboard/matters/${open.matters.id}`}>{open.matters.reference}</Link></dd></>}
+            <dt>Responsible</dt><dd>{members.name(open.assigned_to_membership_id)}</dd>
+            {open.source_note && <><dt>Source</dt><dd>{open.source_note}</dd></>}
+            {open.description && <><dt>Notes</dt><dd className="whitespace-pre-wrap">{open.description}</dd></>}
+            {open.status !== 'scheduled' && <><dt>Status</dt><dd>{open.status === 'completed' ? 'Completed' : 'Cancelled'}</dd></>}
+            {open.verification_status === 'verified' && <><dt>Verified</dt><dd>{members.name(open.verified_by_membership_id)}, {formatDateTime(open.verified_at, timezone)}. {open.verification_note}</dd></>}
+            {open.verification_status === 'unverified' && <><dt>Verified</dt><dd className="text-warning">Not yet</dd></>}
+            {open.verification_status === 'disputed' && <><dt>Disputed</dt><dd className="text-destructive">{open.verification_note}</dd></>}
+          </dl>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            {canVerify(open) && <Button className="col-span-2" onClick={() => then(() => setReview({ event: open, mode: 'verify' }))}>Verify date</Button>}
+            {open.status === 'scheduled' && (
+              <>
+                {googleUrl && (
+                  <Button asChild variant="outline">
+                    <a href={googleUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Google Calendar</a>
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => downloadIcs([calEvent], `${open.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'event'}.ics`)}>
+                  <CalendarPlus aria-hidden="true" />Phone calendar
+                </Button>
+              </>
+            )}
+            {canManage(open) && open.status === 'scheduled' && (
+              <>
+                <Button variant="outline" onClick={() => then(() => setEditing(open))}>Edit</Button>
+                <Button variant="outline" onClick={() => then(() => setStatus(open, 'completed'))}>Mark completed</Button>
+                {canVerify(open) && open.verification_status !== 'disputed' && <Button variant="outline" onClick={() => then(() => setReview({ event: open, mode: 'dispute' }))}>Dispute date</Button>}
+                <Button variant="ghost" className="text-destructive" onClick={() => then(() => setStatus(open, 'cancelled'))}>Cancel event</Button>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+
       {editing && <DiaryDialog event={editing} onClose={() => setEditing(null)} />}
       {review && (
         <FormDialog
           title={review.mode === 'verify' ? 'Verify date' : 'Dispute date'}
-          description={`${review.event.title} · ${formatDateTime(review.event.starts_at, review.event.timezone)}`}
+          description={`${review.event.title}, ${formatDateTime(review.event.starts_at, review.event.timezone)}`}
           fields={[{ name: 'note', label: review.mode === 'verify' ? 'What did you check?' : 'Why is it disputed?', type: 'textarea', required: true, minLength: 3, maxLength: 2000 }]}
           initial={{ note: '' }}
           submitLabel={review.mode === 'verify' ? 'Verify date' : 'Record dispute'}

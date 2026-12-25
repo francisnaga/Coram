@@ -57,7 +57,7 @@ function Parties({ matter, canEdit }: { matter: MatterDetailRecord; canEdit: boo
             <li key={party.id} className="px-4 py-3">
               <p className="text-sm font-semibold">{party.party_name} {party.is_primary && <Badge>Primary</Badge>}</p>
               <p className="text-xs text-muted-foreground">
-                {party.relationship_role} · {party.party_type}{party.clients ? ` · Client record: ${party.clients.name}` : ''}{party.clients?.contact_info ? ` · ${party.clients.contact_info}` : ''}
+                {[party.relationship_role, party.party_type, party.clients ? `client record ${party.clients.name}` : null, party.clients?.contact_info].filter(Boolean).join(', ')}
               </p>
             </li>
           ))}
@@ -122,7 +122,7 @@ function Access({ matter, canManage }: { matter: MatterDetailRecord; canManage: 
               <li key={member.membership_id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{memberName(member)}</p>
-                  <p className="text-xs capitalize text-muted-foreground">{member.role}{isLead ? ' · Lead' : ''}</p>
+                  <p className="text-xs capitalize text-muted-foreground">{member.role}{isLead ? ', lead' : ''}</p>
                 </div>
                 {!canManage || (isLead && assignment) || principal ? (
                   <Badge>{principal ? 'All matters' : assignment ? accessLabels[assignment.access_level] : 'No access'}</Badge>
