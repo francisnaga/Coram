@@ -104,6 +104,10 @@ test('capture sends Sonnet 5.6 compatible request and parses thinking + tool_use
     date: '2026-12-28',
     assignee: 'Ada',
     source: 'Ask Ada to file the reply on Monday',
+    priority: 'normal',
+    memberId: '',
+    matterId: '',
+    unsure: 'Who is “Ada”?',
   }]);
   assert.deepEqual(capturedBody?.tool_choice, { type: 'auto' });
   const tools = capturedBody?.tools as Array<{ strict?: boolean; input_schema: { additionalProperties?: boolean } }>;
@@ -127,4 +131,64 @@ test('capture returns 502 on schema_enforcement_failed or max_tokens', async () 
     const res = await callCapture({ text: 'File reply Friday', today: '2026-12-25' }, 'good');
     assert.equal(res.status, 502);
   }
+});
+
+test('capture resolves people and matters, and keeps the assignment rules', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  const ADA = '33333333-3333-4333-8333-333333333333';
+  const MATTER = '44444444-4444-4444-8444-444444444444';
+  const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } });
+  const item = (assigneeRef: string, matterRef: string | null) => ({
+    kind: 'task', title: 'File reply', date: null, time: null, assignee: null, matter: null,
+    source: 'File the reply', priority: 'high', assigneeRef, matterRef, reason: 'Leads the matter', unsure: null,
+  });
+  let access: unknown[] = [];
+  let prompt = '';
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('/rpc/list_firm_members')) return json([{ membership_id: ADA, role: 'lawyer', status: 'active', display_name: 'Ada Obi', email: 'ada@x.test' }]);
+    if (url.includes('/rest/v1/matters')) return json([{ id: MATTER, reference: 'M-1', title: 'Okafor', matter_parties: [], matter_assignments: access }]);
+    if (url === 'https://api.anthropic.com/v1/messages') {
+      prompt = String(JSON.parse(String(init?.body)).system);
+      return json({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'propose', input: { items: [item('P1', 'M1'), item('P9', 'M9')] } }] });
+    }
+    return realFetch(input, init);
+  };
+  const read = async () => (await (await callCapture({ text: 'File the reply', today: '2026-12-25' }, 'good')).json() as { data: Record<string, string>[] }).data;
+
+  // No access to the matter: do not assign.
+  let [first, unknown] = await read();
+  assert.match(prompt, /P1: Ada Obi, lawyer/);
+  assert.equal(first!.matterId, MATTER);
+  assert.equal(first!.memberId, '');
+  assert.match(first!.unsure!, /no access/);
+  // Keys that do not exist resolve to nothing.
+  assert.deepEqual([unknown!.memberId, unknown!.matterId], ['', '']);
+
+  access = [{ membership_id: ADA, assignment_role: 'lead', revoked_at: null }];
+  [first] = await read();
+  assert.equal(first!.memberId, ADA);
+  assert.equal(first!.unsure, undefined);
+});
+
+test('transcribe needs a key, then forwards the recording', async () => {
+  const send = () => realFetch(`${base}/api/capture/transcribe`, {
+    method: 'POST', body: new Uint8Array([1, 2, 3]),
+    headers: { 'Content-Type': 'audio/webm;codecs=opus', 'X-Firm-Id': FIRM, Authorization: 'Bearer good' },
+  });
+  delete process.env.TRANSCRIBE_API_KEY;
+  assert.equal((await send()).status, 503);
+  process.env.TRANSCRIBE_API_KEY = 'test';
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith('https://api.groq.com')) {
+      assert.equal(((init?.body as FormData).get('file') as File).name, 'note.webm');
+      return new Response(JSON.stringify({ text: ' Hearing Friday ' }), { status: 200 });
+    }
+    return realFetch(input, init);
+  };
+  const res = await send();
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { data: { text: 'Hearing Friday' } });
+  delete process.env.TRANSCRIBE_API_KEY;
 });

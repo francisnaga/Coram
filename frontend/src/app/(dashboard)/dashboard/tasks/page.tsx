@@ -20,7 +20,7 @@ export default function TasksPage() {
   return (
     <>
       <PageHeader title="Tasks" description="Assigned actions and due dates." action={<Button onClick={() => setCreating(true)}><Plus /> New task</Button>} />
-      <div className="grid gap-2 sm:grid-cols-[1fr_12rem_12rem]">
+      <div className="grid grid-cols-2 gap-2 [&>input]:col-span-2 sm:grid-cols-[1fr_12rem_12rem] sm:[&>input]:col-span-1">
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="h-10" />
         <Select aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="active">Active</option>

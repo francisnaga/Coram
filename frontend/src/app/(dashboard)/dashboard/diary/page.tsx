@@ -90,7 +90,7 @@ function Agenda() {
 
   return (
     <>
-      <div className="grid gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 [&>input]:col-span-2 sm:grid-cols-4 sm:[&>input]:col-span-1">
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search diary" aria-label="Search diary" className="h-10" />
         <Select aria-label="Period" value={when} onChange={(event) => setWhen(event.target.value)}>
           <option value="upcoming">Today onwards</option><option value="past">Before today</option><option value="">All dates</option>

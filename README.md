@@ -26,7 +26,9 @@ The current foundation covers firm onboarding, client and matter management, wor
 Some capabilities are deliberately not enabled yet:
 
 - Document upload and download are disabled while private, durable document storage and access checks are completed.
-- AI capture proposes tasks and diary entries from speech, text or photos; nothing is saved until a person confirms. It needs ANTHROPIC_API_KEY on the backend.
+- AI capture turns a voice note, typed note or photo into assigned tasks and diary entries. It needs `ANTHROPIC_API_KEY` on the backend, and `TRANSCRIBE_API_KEY` (Groq by default) for voice notes.
+- Capture saves clear items automatically, with undo. Court hearings, filing deadlines and anything the AI is unsure about wait for a person. Automatic saving can be switched off.
+- Capture sends the note, photo or recording, staff names, and open matter titles and party names to these AI providers. Check that this is acceptable under the firm's confidentiality duties before using real client data.
 - Calendar integrations, notifications and invitation emails remain future work.
 
 This is intentional. Legal records need dependable permissions and storage before convenience features are switched on.
