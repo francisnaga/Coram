@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, Check, ImageUp, Loader2, Mic, Send, Square, Undo2 } from 'lucide-react';
+import { Camera, CalendarPlus, Check, ExternalLink, ImageUp, Loader2, Mic, Plus, Send, Square, Undo2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
 import { eventTypeLabels, isLegalDate } from '@/components/records/diary';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, Select, toOptions } from '@/components/ui/kit';
 import { api, clientsApi, diaryApi, mattersApi, tasksApi, workItemsApi } from '@/lib/api';
+import { buildGoogleCalendarUrl, downloadIcs, type CalendarEventInput } from '@/lib/calendar';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
@@ -104,6 +105,7 @@ export default function ClerkPage() {
   const [editing, setEditing] = useState('');
   const [dictation, setDictation] = useState(false);
   const [dictating, setDictating] = useState<Speech | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
 
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -117,7 +119,6 @@ export default function ClerkPage() {
     const when = x.date ? fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone) : undefined;
     const isDiary = x.kind !== 'task' && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'work_item' && x.kind !== 'update_task';
     if (isDiary && !when) return edit(x.id, { error: 'Add a date first.' });
-    if (isLegalDate(x.kind) && !x.matterId) return edit(x.id, { error: 'Select the matter for this court date.' });
     if (x.kind === 'update_task' && !x.taskId) return edit(x.id, { error: 'Select which task to update.' });
 
     edit(x.id, { saving: true, error: undefined });
@@ -302,7 +303,7 @@ export default function ClerkPage() {
   const done = items.filter((x) => x.savedId);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-20">
+    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-36 lg:pb-24">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Clerk</h1>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -322,8 +323,26 @@ export default function ClerkPage() {
 
       {/* Empty prompt */}
       {entries.length === 0 && items.length === 0 && !working && (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-          Send a voice note, diary photo, or court message to create or update tasks, hearings, clients, matters, and queue items.
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
+          <p className="text-sm text-muted-foreground">
+            Send a voice note, diary photo, or message to add court dates, calendar events, tasks, clients, matters, and queue items.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              'Add court hearing next Friday at 9am',
+              'Put client call on my calendar tomorrow at 2pm',
+              'Create a high-priority task to file affidavit',
+            ].map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => setText(prompt)}
+                className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -331,7 +350,7 @@ export default function ClerkPage() {
       {entries.length > 0 && (
         <div className="space-y-3">
           {entries.map((e) => (
-            <div key={e.id} className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-lg text-sm font-medium'}>
+            <div key={e.id} className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-lg text-sm leading-relaxed'}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
               <p>{e.text}</p>
@@ -438,31 +457,96 @@ export default function ClerkPage() {
       {/* Saved history */}
       {done.length > 0 && (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-          {done.map((x) => (
-            <li key={x.id} className="flex items-center gap-3 px-4 py-3">
-              <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{x.title}</p>
-                <p className="text-xs text-muted-foreground">{kindLabels[x.kind]}</p>
-              </div>
-              {(x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType])) && (
-                <Button variant="ghost" size="sm" disabled={x.saving} onClick={() => void undo(x)}>
-                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Undo
-                </Button>
-              )}
-            </li>
-          ))}
+          {done.map((x) => {
+            const calEvent: CalendarEventInput | null = x.date && (x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType]))
+              ? {
+                  id: x.savedId,
+                  title: x.title,
+                  startsAt: fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone),
+                  allDay: !x.time,
+                  location: x.location,
+                  description: x.source,
+                }
+              : null;
+            const googleUrl = calEvent ? buildGoogleCalendarUrl(calEvent) : null;
+            return (
+              <li key={x.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{x.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {kindLabels[x.kind]}
+                    {x.date ? ` · ${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  {calEvent && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => downloadIcs([calEvent], `${x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'coram-event'}.ics`)}
+                        aria-label={`Add ${x.title} to calendar`}
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        .ics
+                      </Button>
+                      {googleUrl && (
+                        <Button asChild variant="ghost" size="sm">
+                          <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add ${x.title} to Google Calendar`}>
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            Google
+                          </a>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {(x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType])) && (
+                    <Button variant="ghost" size="sm" disabled={x.saving} onClick={() => void undo(x)}>
+                      <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Undo
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
       <div ref={bottom} />
 
-      {/* Compact single-bar composer pinned cleanly at bottom */}
-      <div className="fixed inset-x-0 bottom-14 z-30 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:bottom-0 lg:left-56 lg:px-6">
-        <div className="mx-auto max-w-2xl">
+      {/* Claude-style floating pill composer above the floating bottom tab pill */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
+        <div className="pointer-events-auto relative mx-auto max-w-2xl">
+          <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
+
+          {attachOpen && (
+            <div className="absolute bottom-14 left-0 flex flex-col gap-1 rounded-2xl border border-border bg-card/95 p-1.5 shadow-xl backdrop-blur-xl">
+              <button
+                type="button"
+                onClick={() => { setAttachOpen(false); camera.current?.click(); }}
+                disabled={busy}
+                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
+              >
+                <Camera className="h-4 w-4 text-muted-foreground" />
+                Take photo
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAttachOpen(false); gallery.current?.click(); }}
+                disabled={busy}
+                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
+              >
+                <ImageUp className="h-4 w-4 text-muted-foreground" />
+                Upload photo
+              </button>
+            </div>
+          )}
+
           {recorder.recording ? (
-            <div className="flex items-center justify-between gap-3 rounded-full border border-border bg-card px-4 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-full border border-border/80 bg-card/92 px-4 py-2 shadow-lg backdrop-blur-xl">
               <span className="text-sm font-medium tabular-nums" role="timer">
                 {Math.floor(recorder.seconds / 60)}:{String(recorder.seconds % 60).padStart(2, '0')}
               </span>
@@ -480,35 +564,38 @@ export default function ClerkPage() {
             </div>
           ) : (
             <form
-              className="flex items-center gap-1.5 rounded-full border border-border bg-card p-1.5"
+              className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/92 p-1.5 shadow-lg backdrop-blur-xl"
               onSubmit={(e) => {
                 e.preventDefault();
+                setAttachOpen(false);
                 dictating?.stop();
                 if (text.trim()) void read(text);
               }}
             >
-              <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
-              <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
-              <button type="button" onClick={() => gallery.current?.click()} disabled={busy} aria-label="Upload photo" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
-                <ImageUp className="h-4 w-4" />
-              </button>
-              <button type="button" onClick={() => camera.current?.click()} disabled={busy} aria-label="Take photo" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
-                <Camera className="h-4 w-4" />
+              <button
+                type="button"
+                onClick={() => setAttachOpen((v) => !v)}
+                disabled={busy}
+                aria-label={attachOpen ? 'Close attachments' : 'Add photo or file'}
+                aria-expanded={attachOpen}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
+              >
+                {attachOpen ? <X className="h-4 w-4" /> : <Plus className="h-5 w-5" />}
               </button>
               <input
                 type="text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Tell Coram what to do"
-                aria-label="Tell Coram what to do"
-                className="min-w-0 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+                placeholder="Ask Coram"
+                aria-label="Ask Coram"
+                className="min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
               />
               {text.trim() ? (
                 <button
                   type="submit"
                   disabled={busy}
                   aria-label="Send"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -518,7 +605,7 @@ export default function ClerkPage() {
                   onClick={record}
                   disabled={busy}
                   aria-label={dictating ? 'Stop dictating' : 'Record voice note'}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
                 >
                   {dictating ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
                 </button>

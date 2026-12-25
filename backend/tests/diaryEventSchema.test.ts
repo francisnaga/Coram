@@ -9,7 +9,7 @@ import {
 
 const matterId = '550e8400-e29b-41d4-a716-446655440000';
 
-test('hearing creation requires a matter and source note', () => {
+test('hearing and filing deadline require a source note but matter is optional', () => {
   const valid = createDiaryEventSchema.safeParse({
     eventType: 'hearing',
     title: 'Hearing at the High Court',
@@ -34,7 +34,7 @@ test('hearing creation requires a matter and source note', () => {
     startsAt: '2026-12-29T09:00:00+01:00',
     sourceNote: 'Deadline stated in the court order',
   });
-  assert.equal(missingMatter.success, false);
+  assert.equal(missingMatter.success, true);
 });
 
 test('ordinary appointment does not require legal-date provenance', () => {

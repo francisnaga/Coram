@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, ConfirmDialog, FormDialog, toOptions, type Confirmation, type Field, type FormValues } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { diaryApi } from '@/lib/api';
+import { buildGoogleCalendarUrl, downloadIcs } from '@/lib/calendar';
 import { dayKey, formatDateTime, formatTime, fromLocalInput, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventRecord, DiaryEventType, DiarySourceType } from '@/types/api';
@@ -34,7 +35,7 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
   const fields: Field[] = [
     ...(!event ? [{ name: 'eventType', label: 'Type', type: 'select' as const, required: true, options: toOptions(eventTypeLabels) }] : []),
     { name: 'title', label: 'Title', required: true, minLength: 3, maxLength: 180 },
-    ...(!event && !matterId ? [{ name: 'matterId', label: 'Matter', type: 'select' as const, hint: 'Required for hearings and filing deadlines.', options: [{ value: '', label: 'No matter' }, ...(matters.data ?? [])] }] : []),
+    ...(!event && !matterId ? [{ name: 'matterId', label: 'Matter', type: 'select' as const, hint: 'Optional. Link to a matter when ready.', options: [{ value: '', label: 'No matter' }, ...(matters.data ?? [])] }] : []),
     { name: 'allDay', label: 'All day', type: 'checkbox' },
     { name: 'startDate', label: 'Date', type: 'date', required: true, show: (values) => !timed(values) },
     { name: 'endDate', label: 'End date', type: 'date', show: (values) => !timed(values) },
@@ -66,8 +67,8 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
     const startsAt = fromLocalInput(startValue!, zone);
     const endsAt = endValue ? fromLocalInput(endValue, zone) : undefined;
     const linked = matterId || values.matterId || undefined;
-    if (!event && legal(values) && (!linked || (values.sourceNote ?? '').length < 3)) {
-      throw new Error('A matter and a source note are required for hearings and filing deadlines.');
+    if (!event && legal(values) && (values.sourceNote ?? '').trim().length < 3) {
+      throw new Error('A source note is required for hearings and filing deadlines.');
     }
     if (event) {
       await diaryApi.update(event.id, {
@@ -149,6 +150,40 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
               {event.verification_status === 'disputed' && event.verification_note && <p className="text-xs text-destructive">Dispute: {event.verification_note}</p>}
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
+              {event.status === 'scheduled' && (() => {
+                const calEvent = {
+                  id: event.id,
+                  title: event.title,
+                  startsAt: event.starts_at,
+                  endsAt: event.ends_at,
+                  allDay: event.all_day,
+                  location: event.location,
+                  description: event.description || event.source_note,
+                  matterReference: event.matters?.reference,
+                };
+                const googleUrl = buildGoogleCalendarUrl(calEvent);
+                return (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => downloadIcs([calEvent], `${event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'event'}.ics`)}
+                      aria-label={`Download ${event.title} for calendar`}
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      .ics
+                    </Button>
+                    {googleUrl && (
+                      <Button asChild size="sm" variant="ghost">
+                        <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add ${event.title} to Google Calendar`}>
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          Google
+                        </a>
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
               {canVerify(event) && <Button size="sm" onClick={() => setReview({ event, mode: 'verify' })}>Verify</Button>}
               {canVerify(event) && event.verification_status !== 'disputed' && <Button size="sm" variant="outline" onClick={() => setReview({ event, mode: 'dispute' })}>Dispute</Button>}
               {canManage(event) && event.status === 'scheduled' && (

@@ -2,18 +2,29 @@
 
 import { useDeferredValue, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarArrowDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { DiaryDialog, EventList, eventTypeLabels } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Empty, Failed, Loading, LoadMore, PageHeader, Panel, Select, toOptions } from '@/components/ui/kit';
 import { diaryApi } from '@/lib/api';
+import { downloadIcs, type CalendarEventInput } from '@/lib/calendar';
 import { dayKey, formatDate, fromLocalInput } from '@/lib/format';
 import { useList, useWorkspace } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { DiaryEventRecord } from '@/types/api';
 
 const pad = (value: number) => String(value).padStart(2, '0');
+const toCalEvent = (event: DiaryEventRecord): CalendarEventInput => ({
+  id: event.id,
+  title: event.title,
+  startsAt: event.starts_at,
+  endsAt: event.ends_at,
+  allDay: event.all_day,
+  location: event.location,
+  description: event.description || event.source_note,
+  matterReference: event.matters?.reference,
+});
 
 function Month() {
   const { timezone } = useWorkspace();
@@ -40,13 +51,27 @@ function Month() {
     setSelected(`${next}-01`);
   };
   const title = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, index, 1)));
+  const monthEvents = (query.data?.data ?? []).filter((e) => e.status === 'scheduled');
 
   return (
     <>
       <Panel>
         <div className="flex items-center justify-between border-b border-border px-2 py-2">
           <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => move(-1)}><ChevronLeft /></Button>
-          <h2 className="font-serif text-lg">{title}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-serif text-lg">{title}</h2>
+            {monthEvents.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => downloadIcs(monthEvents.map(toCalEvent), `coram-${month}.ics`)}
+                aria-label="Export month to calendar"
+              >
+                <CalendarArrowDown className="h-4 w-4" />
+                <span className="hidden sm:inline">Export .ics</span>
+              </Button>
+            )}
+          </div>
           <Button variant="ghost" size="icon" aria-label="Next month" onClick={() => move(1)}><ChevronRight /></Button>
         </div>
         <div className="grid grid-cols-7 gap-px p-2 text-center text-sm">
@@ -87,6 +112,7 @@ function Agenda() {
     from: when === 'upcoming' ? startOfToday : undefined,
     to: when === 'past' ? startOfToday : undefined,
   });
+  const exportable = list.rows.filter((e) => e.status === 'scheduled');
 
   return (
     <>
@@ -103,6 +129,14 @@ function Agenda() {
           <option value="">Any verification</option><option value="unverified">Unverified</option><option value="verified">Verified</option><option value="disputed">Disputed</option>
         </Select>
       </div>
+      {exportable.length > 0 && (
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" onClick={() => downloadIcs(exportable.map(toCalEvent), 'coram-diary.ics')}>
+            <CalendarArrowDown className="h-4 w-4" />
+            Export {exportable.length} to Calendar (.ics)
+          </Button>
+        </div>
+      )}
       <Panel>
         {list.isLoading ? <Loading /> : list.isError ? <Failed error={list.error} retry={() => void list.refetch()} />
           : list.rows.length === 0 ? <Empty title="No diary events">Change the filters, or add an event.</Empty>

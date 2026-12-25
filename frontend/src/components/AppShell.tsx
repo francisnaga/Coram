@@ -55,26 +55,48 @@ const tabs = [
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
 ];
 
-/** Compact mobile bottom navigation without a bulky floating button. */
+/** Floating Claude-style rounded pill bottom navigation on mobile. */
 function TabBar({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
-  const item = 'flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium';
   return (
-    <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {tabs.map((tab) => {
-        const active = pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(`${tab.href}/`));
-        return (
-          <Link key={tab.href} href={tab.href} aria-current={active ? 'page' : undefined} className={cn(item, active ? 'text-foreground' : 'text-muted-foreground')}>
-            <tab.icon className={cn('h-5 w-5', active && 'text-primary')} aria-hidden="true" />
-            <span>{tab.name}</span>
-          </Link>
-        );
-      })}
-      <button type="button" onClick={onMore} className={cn(item, 'text-muted-foreground')}>
-        <Menu className="h-5 w-5" aria-hidden="true" />
-        <span>More</span>
-      </button>
-    </nav>
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav
+        aria-label="Quick"
+        className="pointer-events-auto flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-border/80 bg-card/88 p-1.5 shadow-lg backdrop-blur-xl"
+      >
+        {tabs.map((tab) => {
+          const active = pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(`${tab.href}/`));
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? 'page' : undefined}
+              aria-label={tab.name}
+              title={tab.name}
+              className={cn(
+                'flex h-11 flex-1 items-center justify-center rounded-full transition-colors',
+                active
+                  ? 'bg-muted text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+              )}
+            >
+              <tab.icon className={cn('h-5 w-5', active && 'stroke-[2.25]')} aria-hidden="true" />
+              <span className="sr-only">{tab.name}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onMore}
+          aria-label="More"
+          title="More"
+          className="flex h-11 flex-1 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+          <span className="sr-only">More</span>
+        </button>
+      </nav>
+    </div>
   );
 }
 

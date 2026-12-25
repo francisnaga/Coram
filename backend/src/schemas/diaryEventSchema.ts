@@ -22,9 +22,6 @@ export const createDiaryEventSchema = z.object({
     context.addIssue({ code: 'custom', path: ['endsAt'], message: 'End time cannot be before start time' });
   }
   if (['hearing', 'filing_deadline'].includes(value.eventType)) {
-    if (!value.matterId) {
-      context.addIssue({ code: 'custom', path: ['matterId'], message: 'A matter is required for hearings and filing deadlines' });
-    }
     if (!value.sourceNote || value.sourceNote.trim().length < 3) {
       context.addIssue({ code: 'custom', path: ['sourceNote'], message: 'A source note is required' });
     }
