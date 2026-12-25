@@ -40,4 +40,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 RESET ROLE;
+-- A signed-out calendar app can read a feed by its token.
+SET ROLE anon;
+SELECT count(*) FROM chambers.get_calendar_feed_events(repeat('c', 48));
+RESET ROLE;
 DROP SCHEMA test CASCADE;

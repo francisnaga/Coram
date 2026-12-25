@@ -71,7 +71,7 @@ Invitations can only be accepted by an account whose email is confirmed, so keep
 
 ## 008 — Calendar feed ownership
 
-`008_calendar_feed_ownership.sql` limits each calendar feed to the member who created it, removes feeds that break that rule, and stops feeds for inactive firms. Apply it wherever 007 has been applied.
+`008_calendar_feed_ownership.sql` limits each calendar feed to the member who created it, removes feeds that break that rule, and stops feeds for inactive firms. It also gives `anon` usage on the `chambers` schema so calendar apps can reach the feed function. Apply it wherever 007 has been applied.
 
 ## Tests
 

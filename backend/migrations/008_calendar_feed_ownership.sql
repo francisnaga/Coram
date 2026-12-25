@@ -112,4 +112,8 @@ AS $function$
   LIMIT 500;
 $function$;
 
+-- Calendar apps call the feed signed out. Schema usage lets anon reach the one
+-- function it may execute (see tests/assert_invariants.sql); it holds no table grants.
+GRANT USAGE ON SCHEMA chambers TO anon;
+
 COMMIT;
