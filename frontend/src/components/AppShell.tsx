@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboard, ListTodo, LogOut, Menu, Search, Settings, Users } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboard, ListTodo, LogOut, Menu, Mic, Search, Settings, Users } from 'lucide-react';
 import { Brand } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 
 const navigation = [
   { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Capture', href: '/dashboard/capture', icon: ClipboardList },
+  { name: 'Capture', href: '/dashboard/capture', icon: Mic },
   { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
@@ -45,6 +45,38 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </ul>
+    </nav>
+  );
+}
+
+const tabs = [
+  { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+  { name: 'Capture', href: '/dashboard/capture', icon: Mic },
+  { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
+];
+
+/** Phone navigation: the daily screens within thumb reach, capture in the middle. */
+function TabBar({ onMore }: { onMore: () => void }) {
+  const pathname = usePathname();
+  const item = 'flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold';
+  return (
+    <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {tabs.map((tab) => {
+        const active = pathname === tab.href;
+        return (
+          <Link key={tab.href} href={tab.href} aria-current={active ? 'page' : undefined} className={cn(item, active ? 'text-foreground' : 'text-muted-foreground')}>
+            {tab.href === '/dashboard/capture'
+              ? <span className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-ribbon text-white ring-4 ring-background"><tab.icon className="h-6 w-6" aria-hidden="true" /></span>
+              : <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', active && 'bg-muted')}><tab.icon className="h-5 w-5" aria-hidden="true" /></span>}
+            {tab.name}
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onMore} className={cn(item, 'text-muted-foreground')}>
+        <span className="flex h-7 w-12 items-center justify-center"><Menu className="h-5 w-5" aria-hidden="true" /></span>
+        More
+      </button>
     </nav>
   );
 }
@@ -140,7 +172,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="lg:pl-60">
         <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-3 sm:px-6">
-          <button type="button" className="rounded-md p-2 lg:hidden" aria-label="Open menu" onClick={() => setMenu(true)}><Menu className="h-5 w-5" /></button>
           {list.length > 1 ? (
             <Select aria-label="Active firm" value={firm.id} onChange={(event) => switchFirm(event.target.value)} className="h-9 max-w-52">
               {list.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -154,8 +185,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <button type="button" onClick={() => void signOut()} aria-label="Sign out" className="rounded-md p-2 text-muted-foreground hover:bg-muted"><LogOut className="h-5 w-5" /></button>
           </div>
         </header>
-        <main id="content" className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">{children}</main>
+        <main id="content" className="mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-5 sm:px-6 lg:pb-8">{children}</main>
       </div>
+      <TabBar onMore={() => setMenu(true)} />
       {menu && (
         <Modal open onClose={() => setMenu(false)} title="Coram" description={`${firm.name} · ${roleLabels[firm.membership.role]}`}>
           <Nav onNavigate={() => setMenu(false)} />

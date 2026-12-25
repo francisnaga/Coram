@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Camera, Mic } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { TaskList } from '@/components/records/tasks';
 import { EventList } from '@/components/records/diary';
@@ -37,7 +38,15 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Today" description={`${firm.name}${matters.data ? ` · ${matters.data.page.total} active matters` : ''}`} />
+      <PageHeader title="Today" description={`${firm.name}${matters.data ? ` · ${matters.data.page.total} active ${matters.data.page.total === 1 ? 'matter' : 'matters'}` : ''}`} />
+      <Link href="/dashboard/capture" className="flex items-center gap-4 rounded-3xl bg-primary p-4 text-primary-foreground">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ribbon text-white"><Mic className="h-6 w-6" aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold">Say it or snap it</span>
+          <span className="block text-sm opacity-85">Tasks and dates get filled in and assigned.</span>
+        </span>
+        <Camera className="h-6 w-6 shrink-0" aria-hidden="true" />
+      </Link>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section title="Today’s diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">{(rows) => <EventList events={rows} />}</Section>
         <Section title="Overdue tasks" href="/dashboard/tasks" query={overdue} empty="Nothing overdue">{(rows) => <TaskList tasks={rows} />}</Section>

@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-serif text-3xl tracking-tight">{title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
       </div>
       {action}
@@ -34,7 +34,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
 
 export function Panel({ title, action, children, className }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}>
+    <section className={cn('overflow-hidden rounded-2xl border border-border bg-card', className)}>
       {title && (
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>
@@ -74,7 +74,7 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
 }
 
 export function Select({ className, ...props }: React.ComponentProps<'select'>) {
-  return <select className={cn('h-10 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base md:text-sm', className)} {...props} />;
+  return <select className={cn('h-11 sm:h-10 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base md:text-sm', className)} {...props} />;
 }
 
 export type Option = { value: string; label: string };
