@@ -1,23 +1,21 @@
-import { type Request, type Response, type NextFunction } from 'express';
+import type { RequestHandler } from 'express';
 import { createUserSupabaseClient, getBearerToken } from '../config/userSupabase';
+import { HttpError } from '../lib/http';
 
-export const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const token = getBearerToken(req.headers.authorization);
-    if (!token) {
-      return res.status(401).json({ error: 'A valid Bearer token is required' });
-    }
+export const requireAuth: RequestHandler = async (req, _res, next) => {
+  const token = getBearerToken(req.headers.authorization);
+  if (!token) throw new HttpError(401, 'A valid Bearer token is required');
 
-    const client = createUserSupabaseClient(token);
-    const { data: { user }, error } = await client.auth.getUser(token);
+  const db = createUserSupabaseClient(token);
+  const { data: { user }, error } = await db.auth.getUser(token);
 
-    if (error || !user) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
-    }
-
-    req.auth = { userId: user.id };
-    next();
-  } catch {
-    res.status(401).json({ error: 'Authentication failed' });
+  // Do not report an identity-provider outage as a bad session.
+  if (error && (!error.status || error.status >= 500)) {
+    throw new HttpError(503, 'Sign-in could not be checked. Try again shortly.');
   }
+  if (error || !user) throw new HttpError(401, 'Invalid or expired session');
+
+  req.auth = { userId: user.id };
+  req.db = db;
+  next();
 };

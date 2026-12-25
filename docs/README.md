@@ -1,4 +1,4 @@
-# Chambers OS — Project Documentation
+# Coram — Project Documentation
 
 Read these documents in order before implementing major schema or workflow changes.
 

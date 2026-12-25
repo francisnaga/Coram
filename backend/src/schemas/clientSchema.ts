@@ -1,7 +1,14 @@
-
 import { z } from 'zod';
 
-export const clientSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  contact_info: z.string().optional(),
+const name = z.string().trim().min(2, 'Name must be at least 2 characters').max(180);
+const contact = z.string().trim().max(500);
+
+export const clientSchema = z.object({ name, contact_info: contact.optional() });
+
+export const updateClientSchema = z.object({
+  name: name.optional(),
+  contact_info: contact.optional(),
+  archived: z.boolean().optional(),
+}).refine((value) => Object.values(value).some((item) => item !== undefined), {
+  message: 'At least one field must be provided',
 });

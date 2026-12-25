@@ -1,175 +1,101 @@
 import axios from 'axios';
 import { createClient } from './supabase';
-import type {
-  CaseInput,
-  CaseRecord,
-  ChatMessageRecord,
-  ClientInput,
-  ClientRecord,
-  FirmRecord,
-  MatterDetailRecord,
-  MatterInput,
-  MatterListItem,
-  MatterPartyInput,
-  MatterTypeRecord,
-  MatterUpdateInput,
-  WorkItemInput,
-  WorkItemRecord,
-  WorkItemUpdateInput,
-  TaskInput,
-  TaskRecord,
-  TaskUpdateInput,
-  DiaryEventInput,
-  DiaryEventRecord,
-  DiaryEventUpdateInput,
-} from '@/types/api';
+import type * as T from '@/types/api';
 
-const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || '/api',
-});
+export const ACTIVE_FIRM_KEY = 'chambers.activeFirmId';
+
+const ACTIVE_FIRM_EVENT = 'coram:active-firm';
+export const subscribeActiveFirm = (onChange: () => void) => {
+  window.addEventListener(ACTIVE_FIRM_EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(ACTIVE_FIRM_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+};
+
+export const readActiveFirm = (): string | null => {
+  try { return window.localStorage.getItem(ACTIVE_FIRM_KEY); } catch { return null; }
+};
+export const writeActiveFirm = (id: string | null) => {
+  try {
+    if (id) window.localStorage.setItem(ACTIVE_FIRM_KEY, id);
+    else window.localStorage.removeItem(ACTIVE_FIRM_KEY);
+  } catch { /* storage unavailable */ }
+  window.dispatchEvent(new Event(ACTIVE_FIRM_EVENT));
+};
+
+const api = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL || '/api', timeout: 30_000 });
 
 api.interceptors.request.use(async (config) => {
-  const supabase = createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (session?.access_token) {
-    config.headers.Authorization = `Bearer ${session.access_token}`;
-  }
-
-  if (typeof window !== 'undefined') {
-    const activeFirmId = window.localStorage.getItem('chambers.activeFirmId');
-    if (activeFirmId) config.headers['X-Firm-Id'] = activeFirmId;
-  }
-
+  const { data: { session } } = await createClient().auth.getSession();
+  if (session?.access_token) config.headers.Authorization = `Bearer ${session.access_token}`;
+  const firmId = readActiveFirm();
+  if (firmId) config.headers['X-Firm-Id'] = firmId;
   return config;
 });
 
-export const useApi = () => api;
+api.interceptors.response.use(undefined, async (error) => {
+  if (error?.response?.status === 401) {
+    // Clear the dead session first, or the auth page would bounce straight back.
+    await createClient().auth.signOut({ scope: 'local' });
+    // A full load drops every cached record along with the dead session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/auth');
+  }
+  return Promise.reject(error);
+});
 
-export const clientsApi = {
-  list: () => api.get<ClientRecord[]>('/clients'),
-  create: (data: ClientInput) => api.post<ClientRecord>('/clients', data),
-  update: (id: string, data: Partial<ClientInput>) =>
-    api.put<ClientRecord>(`/clients/${id}`, data),
-  delete: (id: string) => api.delete<void>(`/clients/${id}`),
-};
-
-export const casesApi = {
-  list: () => api.get<CaseRecord[]>('/cases'),
-  create: (data: CaseInput) => api.post<CaseRecord>('/cases', data),
-  update: (id: string, data: Partial<CaseInput>) =>
-    api.put<CaseRecord>(`/cases/${id}`, data),
-  delete: (id: string) => api.delete<void>(`/cases/${id}`),
-};
-
-export const chatApi = {
-  sendMessage: (data: { message: string; caseId: string }) =>
-    api.post('/chat', data),
-  getHistory: (caseId: string) =>
-    api.get<ChatMessageRecord[]>(`/chat/${caseId}`),
-};
-
-export interface FirmListResponse {
-  data: FirmRecord[];
-}
-
-export interface FirmCreateResponse {
-  data: {
-    id: string;
-    name: string;
-    membership: Pick<FirmRecord['membership'], 'role' | 'status'>;
-  };
-}
+type Filters = Record<string, string | number | undefined>;
+const list = <R>(path: string) => async (filters: Filters = {}) => (await api.get<T.Page<R>>(path, { params: filters })).data;
+const get = <R>(path: string) => async () => (await api.get<{ data: R }>(path)).data.data;
+const post = (path: string, body?: unknown) => api.post<{ data: { id: string } }>(path, body);
+const patch = (path: string, body: unknown) => api.patch(path, body);
 
 export const firmsApi = {
-  list: () => api.get<FirmListResponse>('/firms'),
-  create: (name: string) =>
-    api.post<FirmCreateResponse>('/firms', { name }),
+  list: get<T.FirmRecord[]>('/firms'),
+  create: (name: string) => post('/firms', { name }),
+  update: (data: { name?: string; timezone?: string }) => patch('/firm', data),
 };
-
-export default api;
-
-
-export interface MatterListResponse {
-  data: MatterListItem[];
-}
-
-export interface MatterTypeListResponse {
-  data: MatterTypeRecord[];
-}
-
-export interface MatterDetailResponse {
-  data: MatterDetailRecord;
-}
-
+export const membersApi = {
+  list: get<T.MemberRecord[]>('/members'),
+  update: (id: string, data: { role?: string; status?: string }) => patch(`/members/${id}`, data),
+  invitations: get<T.InvitationRecord[]>('/members/invitations'),
+  invite: (data: { email: string; role: string }) => post('/members/invitations', data),
+  cancelInvitation: (id: string) => api.delete(`/members/invitations/${id}`),
+};
+export const invitationsApi = {
+  mine: get<T.MyInvitation[]>('/invitations'),
+  accept: async (id: string) => (await api.post<{ data: { firmId: string } }>(`/invitations/${id}/accept`)).data.data.firmId,
+};
+export const clientsApi = {
+  list: list<T.ClientRecord>('/clients'),
+  create: (data: T.ClientInput) => post('/clients', data),
+  update: (id: string, data: Partial<T.ClientInput> & { archived?: boolean }) => patch(`/clients/${id}`, data),
+};
 export const mattersApi = {
-  list: (filters?: { search?: string; status?: string }) =>
-    api.get<MatterListResponse>('/matters', { params: filters }),
-  types: () => api.get<MatterTypeListResponse>('/matters/types'),
-  get: (id: string) => api.get<MatterDetailResponse>('/matters/' + id),
-  create: (data: MatterInput) => api.post<{ data: { id: string } }>('/matters', data),
-  update: (id: string, data: MatterUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/matters/' + id, data),
-  addParty: (id: string, data: MatterPartyInput) =>
-    api.post<{ data: { id: string } }>('/matters/' + id + '/parties', data),
+  list: list<T.MatterListItem>('/matters'),
+  types: get<T.MatterTypeRecord[]>('/matters/types'),
+  get: (id: string) => get<T.MatterDetailRecord>(`/matters/${id}`)(),
+  create: (data: T.MatterInput) => post('/matters', data),
+  update: (id: string, data: T.MatterUpdateInput) => patch(`/matters/${id}`, data),
+  addParty: (id: string, data: T.MatterPartyInput) => post(`/matters/${id}/parties`, data),
+  setAccess: (id: string, membershipId: string, accessLevel: string | null) => api.put(`/matters/${id}/access`, { membershipId, accessLevel }),
 };
-
-
-export interface WorkItemListResponse {
-  data: WorkItemRecord[];
-}
-
-export interface WorkItemDetailResponse {
-  data: WorkItemRecord;
-}
-
-export interface TaskListResponse {
-  data: TaskRecord[];
-}
-
-export interface TaskDetailResponse {
-  data: TaskRecord;
-}
-
 export const workItemsApi = {
-  list: (filters?: { search?: string; status?: string; priority?: string; sourceType?: string }) =>
-    api.get<WorkItemListResponse>('/work-items', { params: filters }),
-  get: (id: string) => api.get<WorkItemDetailResponse>('/work-items/' + id),
-  create: (data: WorkItemInput) =>
-    api.post<{ data: { id: string } }>('/work-items', data),
-  update: (id: string, data: WorkItemUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/work-items/' + id, data),
+  list: list<T.WorkItemRecord>('/work-items'),
+  create: (data: T.WorkItemInput) => post('/work-items', data),
+  update: (id: string, data: T.WorkItemUpdateInput) => patch(`/work-items/${id}`, data),
 };
-
 export const tasksApi = {
-  list: (filters?: { search?: string; status?: string; priority?: string; due?: string }) =>
-    api.get<TaskListResponse>('/tasks', { params: filters }),
-  get: (id: string) => api.get<TaskDetailResponse>('/tasks/' + id),
-  create: (data: TaskInput) =>
-    api.post<{ data: { id: string } }>('/tasks', data),
-  update: (id: string, data: TaskUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/tasks/' + id, data),
+  list: list<T.TaskRecord>('/tasks'),
+  create: (data: T.TaskInput) => post('/tasks', data),
+  update: (id: string, data: T.TaskUpdateInput) => patch(`/tasks/${id}`, data),
 };
-
-
-export interface DiaryEventListResponse {
-  data: DiaryEventRecord[];
-}
-
-export interface DiaryEventDetailResponse {
-  data: DiaryEventRecord;
-}
-
 export const diaryApi = {
-  list: (filters?: { search?: string; eventType?: string; status?: string; verificationStatus?: string; from?: string; to?: string }) =>
-    api.get<DiaryEventListResponse>('/diary', { params: filters }),
-  get: (id: string) => api.get<DiaryEventDetailResponse>('/diary/' + id),
-  create: (data: DiaryEventInput) =>
-    api.post<{ data: { id: string } }>('/diary', data),
-  update: (id: string, data: DiaryEventUpdateInput) =>
-    api.patch<{ data: { id: string } }>('/diary/' + id, data),
-  verify: (id: string, verificationNote: string) =>
-    api.post<{ data: { id: string } }>('/diary/' + id + '/verify', { verificationNote }),
-  dispute: (id: string, disputeNote: string) =>
-    api.post<{ data: { id: string } }>('/diary/' + id + '/dispute', { disputeNote }),
+  list: list<T.DiaryEventRecord>('/diary'),
+  create: (data: T.DiaryEventInput) => post('/diary', data),
+  update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
+  verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),
+  dispute: (id: string, disputeNote: string) => post(`/diary/${id}/dispute`, { disputeNote }),
 };

@@ -1,14 +1,12 @@
-![Chambers OS](public/chambers-os-logo.svg)
-
-# Chambers OS
+# Coram
 
 **The operating system for a modern legal practice.**
 
-Chambers OS is a matter-centred workspace for running the day-to-day operations of a law office. It brings client records, matters, incoming work, tasks and court dates into one structured system, with firm-level access controls at its core.
+Coram is a matter-centred workspace for running the day-to-day operations of a law office. It brings client records, matters, incoming work, tasks and court dates into one structured system, with firm-level access controls at its core.
 
 Built for real chambers: clear records, accountable work and fewer things slipping through the cracks.
 
-> Chambers OS is practice-management software, not a source of legal advice. Lawyers remain responsible for legal judgment, filings, deadlines and client communications.
+> Coram is practice-management software, not a source of legal advice. Lawyers remain responsible for legal judgment, filings, deadlines and client communications.
 
 ## What it does
 
@@ -18,17 +16,18 @@ Built for real chambers: clear records, accountable work and fewer things slippi
 - **Work queue** — capture incoming work, triage it and convert it into assigned tasks.
 - **Tasks** — track ownership, priority, due dates and completion.
 - **Court diary** — record hearings, filing deadlines, appointments and follow-ups, with source notes and verification status.
+- **Staff and access** — invite colleagues, set roles and grant access matter by matter.
 - **Access control** — enforce firm and matter access in the database, not just in the interface.
 
 ## Product status
 
-The current foundation covers firm onboarding, client and matter management, work queue, tasks and court diary.
+The current foundation covers firm onboarding, client and matter management, work queue, tasks, court diary, staff invitations and matter access.
 
 Some capabilities are deliberately not enabled yet:
 
 - Document upload and download are disabled while private, durable document storage and access checks are completed.
-- AI chat and document analysis are not enabled.
-- Calendar integrations, notifications and staff invitation workflows remain future work.
+- There are no AI features.
+- Calendar integrations, notifications and invitation emails remain future work.
 
 This is intentional. Legal records need dependable permissions and storage before convenience features are switched on.
 
@@ -79,6 +78,8 @@ cd ../backend
 npm ci
 ```
 
+Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`, then fill in your own project values.
+
 ### Run locally
 
 Open two terminals from the repository root.
@@ -97,19 +98,28 @@ cd backend
 npm run dev
 ```
 
-Configure each service using its own environment file. Use the variable names documented in [the Vercel deployment guide](docs/14-VERCEL-DEPLOYMENT.md). Never commit environment files or place server secrets in browser-exposed variables.
+In development the web app proxies `/api` to the API on port 5000. Never commit environment files or place server secrets in browser-exposed variables.
 
 ## Database and deployment
 
-Database migrations are in the repository's Supabase migration directory. Read the migration and verification SQL before applying anything.
+Database migrations are in `backend/migrations/` (apply `001` to `005` in order; see [its README](backend/migrations/README.md)).
 
 **Do not run Chambers migrations against the shared production project until a disposable staging environment has been provisioned and validated.** The current Supabase plan does not support database branching. No Chambers migration has been applied to the live shared project.
 
 Deployment architecture, environment-variable scope, local validation and release gates are documented in [the Vercel deployment guide](docs/14-VERCEL-DEPLOYMENT.md).
 
+## Checks
+
+```bash
+cd backend && npm run typecheck && npm test && npm run build
+cd frontend && npm run lint && npm run typecheck && npm run build
+# against an empty PostgreSQL 16 database
+PGDATABASE=coram_test backend/migrations/tests/run.sh
+```
+
 ## Security and release gates
 
-Chambers OS is not ready for real client records until these checks are complete:
+Coram is not ready for real client records until these checks are complete:
 
 1. Validate all migrations against a disposable Supabase staging project.
 2. Verify tenant isolation across multiple firms, users and membership roles.

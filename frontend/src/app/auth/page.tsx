@@ -1,119 +1,88 @@
-
 'use client';
 
-import { useState } from 'react';
-import { createClient } from '@/lib/supabase';
+import Link from 'next/link';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2 } from 'lucide-react';
+import { createClient } from '@/lib/supabase';
+
+type Mode = 'signin' | 'signup' | 'forgot';
+const titles = { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset your password' };
 
 export default function AuthPage() {
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const router = useRouter();
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
+  const change = (next: Mode) => { setMode(next); setError(null); setNotice(null); };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
     setError(null);
-
+    setNotice(null);
     try {
-      const supabase = createClient();
-      if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-        if (error) throw error;
-        // Check for email confirmation requirement?
-        setError('Check your email for confirmation link (if configured).');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+      const { auth } = createClient();
+      const origin = window.location.origin;
+      if (mode === 'signin') {
+        const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
         router.push('/workspace');
         router.refresh();
+      } else if (mode === 'signup') {
+        const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/workspace` } });
+        if (error) throw error;
+        if (data.session) router.push('/workspace');
+        else setNotice('Check your email to confirm your account, then sign in.');
+      } else {
+        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/reset` });
+        if (error) throw error;
+        setNotice('If that address has an account, a reset link is on its way.');
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Something went wrong. Try again.');
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4">
-      <Card className="w-full max-w-md glass-panel border-0">
-        <CardHeader className="text-center space-y-2">
-          <CardTitle className="text-2xl font-bold text-white">{mode === 'signin' ? 'Welcome Back' : 'Create Account'}</CardTitle>
-          <CardDescription className="text-slate-400">
-            {mode === 'signin' ? 'Enter your credentials to access your workspace.' : 'Sign up to start analyzing legal documents.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleAuth} className="space-y-6">
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium text-slate-300">Email</label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="name@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="bg-black/20 border-white/10 text-white placeholder:text-slate-600 focus-visible:ring-blue-500/50 h-10"
-              />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium text-slate-300">Password</label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="bg-black/20 border-white/10 text-white focus-visible:ring-blue-500/50 h-10"
-              />
-            </div>
-
-            {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-                <p className="text-sm text-red-400 text-center">{error}</p>
-              </div>
-            )}
-
-            <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white h-10 rounded-lg font-medium shadow-lg shadow-blue-900/20 transition-all" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...
-                </>
-              ) : (
-                mode === 'signin' ? 'Sign In' : 'Sign Up'
-              )}
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center text-sm">
-            <button
-              onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}
-              className="text-slate-400 hover:text-white transition-colors"
-            >
-              {mode === 'signin' ? (
-                <>Don&apos;t have an account? <span className="text-blue-400 font-medium">Sign up</span></>
-              ) : (
-                <>Already have an account? <span className="text-blue-400 font-medium">Sign in</span></>
-              )}
-            </button>
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm space-y-6">
+        <Link href="/"><Brand /></Link>
+        <h1 className="font-serif text-3xl">{titles[mode]}</h1>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="email" className="text-sm font-medium">Email</label>
+            <Input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-11" />
           </div>
-        </CardContent>
-      </Card>
-    </div>
+          {mode !== 'forgot' && (
+            <div className="space-y-1.5">
+              <label htmlFor="password" className="text-sm font-medium">Password</label>
+              <Input id="password" type="password" required minLength={mode === 'signup' ? 8 : undefined}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} className="h-11" />
+              {mode === 'signup' && <p className="text-xs text-muted-foreground">At least 8 characters.</p>}
+            </div>
+          )}
+          {error && <p role="alert" className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive">{error}</p>}
+          {notice && <p role="status" className="rounded-lg border border-success/50 px-3 py-2 text-sm">{notice}</p>}
+          <Button type="submit" className="h-11 w-full" disabled={busy}>
+            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
+          </Button>
+        </form>
+        <div className="flex flex-wrap justify-between gap-2 text-sm">
+          <Button variant="link" className="px-0" onClick={() => change(mode === 'signin' ? 'signup' : 'signin')}>
+            {mode === 'signin' ? 'Create an account' : 'Back to sign in'}
+          </Button>
+          {mode === 'signin' && <Button variant="link" className="px-0" onClick={() => change('forgot')}>Forgot password?</Button>}
+        </div>
+      </div>
+    </main>
   );
 }

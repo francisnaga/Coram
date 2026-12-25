@@ -17,7 +17,7 @@ export const updateTaskSchema = z.object({
   title: z.string().trim().min(3).max(180).optional(),
   description: z.string().trim().max(5000).optional(),
   priority: priority.optional(),
-  dueAt: z.string().datetime({ offset: true }).optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
   assignedToMembershipId: z.string().uuid().optional(),
 }).refine((value) => Object.values(value).some((item) => item !== undefined), {
   message: 'At least one field must be provided',

@@ -13,7 +13,7 @@ The frontend browser uses the same-origin `/api` base URL. There is no frontend-
 
 ## Vercel project settings
 
-- Connect the GitHub repository `francisnaga/Legal-Ai-Assistant`.
+- Connect the GitHub repository `francisnaga/coram`.
 - Set the project framework to **Services**.
 - Keep the project root at the repository root (do not set it to `frontend/`).
 - Use `main` as the production branch.
@@ -32,19 +32,24 @@ Frontend (Production, Preview, Development):
 Backend (Production, Preview, Development):
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
-- `OPENAI_API_KEY` only if AI endpoints are enabled for that environment.
 - `CORS_ALLOWED_ORIGINS` only when cross-origin browser clients are intentionally supported. Same-origin Vercel routing does not need CORS.
 
-Use the Supabase project URL and public anon/publishable key only. Never put a Supabase service-role key, database password, JWT signing secret, or OpenAI key in a `NEXT_PUBLIC_*` variable or frontend bundle. Keep secret values in Vercel's encrypted environment-variable store.
+Use the Supabase project URL and public anon/publishable key only. Never put a Supabase service-role key, database password, JWT signing secret, or third-party API key in a `NEXT_PUBLIC_*` variable or frontend bundle. Keep secret values in Vercel's encrypted environment-variable store.
 
 Do not copy credentials from historical repository files. Rotate any credentials that were previously committed before using this deployment.
+
+## Supabase Auth settings
+
+Keep email confirmation on, and add `/workspace` and `/auth/reset` on each deployed origin to the allowed redirect URLs.
+
+`/api/health` returns 503 when the API is missing its environment variables.
 
 ## Release gates
 
 A successful Vercel build does not mean the application is production-ready. Before production traffic or privileged client data:
 
-1. Confirm the intended Chambers OS Supabase project and implement/test the schema isolation plan. The selected WhatsApp AI Desk project contains existing applications in `public` and `orvane`. Chambers OS is being isolated in a separate `chambers` schema. The new migrations no longer alter legacy `public` tables or auto-create Chambers workspaces for every existing Auth user. Supabase Auth itself remains project-wide and is shared by apps on this project.
-2. Add `chambers` to Supabase Dashboard → Integrations → Data API → Exposed schemas, preserving `public` and `orvane`; grant only the required schema/table/function privileges. Then validate migrations against a disposable staging database.
+1. Confirm the intended Coram Supabase project and implement/test the schema isolation plan. The selected WhatsApp AI Desk project contains existing applications in `public` and `orvane`. Coram is being isolated in a separate `chambers` schema. The new migrations no longer alter legacy `public` tables or auto-create Chambers workspaces for every existing Auth user. Supabase Auth itself remains project-wide and is shared by apps on this project.
+2. Add `chambers` to Supabase Dashboard → Integrations → Data API → Exposed schemas, preserving `public` and `orvane`; grant only the required schema/table/function privileges. Then apply migrations 001–005 and validate them against a disposable staging database.
 3. Test authenticated RLS isolation with at least two firms and multiple membership roles.
 4. Verify private document storage, upload limits, access controls and retention.
 5. Test backups and restoration.

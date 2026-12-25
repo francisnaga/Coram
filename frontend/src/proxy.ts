@@ -32,17 +32,20 @@ export async function proxy(request: NextRequest) {
   const isAuthenticated = Boolean(data?.claims?.sub) && !error;
   const url = request.nextUrl;
 
-  if (!isAuthenticated && url.pathname.startsWith('/dashboard')) {
+  // A `code` parameter is an email link still being exchanged for a session in the browser.
+  const needsSession = url.pathname.startsWith('/dashboard')
+    || (url.pathname === '/workspace' && !url.searchParams.has('code'));
+  if (!isAuthenticated && needsSession) {
     return NextResponse.redirect(new URL('/auth', request.url));
   }
 
   if (isAuthenticated && url.pathname === '/auth') {
-    return NextResponse.redirect(new URL('/dashboard', request.url));
+    return NextResponse.redirect(new URL('/workspace', request.url));
   }
 
   return response;
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/auth'],
+  matcher: ['/dashboard/:path*', '/workspace', '/auth'],
 };
