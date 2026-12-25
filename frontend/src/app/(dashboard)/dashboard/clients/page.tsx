@@ -1,125 +1,91 @@
-
 'use client';
 
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { clientsApi } from '@/lib/api';
+import { useDeferredValue, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, UserPlus } from 'lucide-react';
+import { ConfirmDialog, Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, type Confirmation } from '@/components/ui/kit';
+import { useToast } from '@/components/ui/toast';
+import { clientsApi } from '@/lib/api';
+import { formatDate } from '@/lib/format';
+import { useList, useRefresh, useWorkspace } from '@/lib/workspace';
+import type { ClientRecord } from '@/types/api';
 
 export default function ClientsPage() {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const { timezone, role } = useWorkspace();
+  const refresh = useRefresh();
+  const toast = useToast();
   const [search, setSearch] = useState('');
-  const [formData, setFormData] = useState({ name: '', contact_info: '' });
-  const queryClient = useQueryClient();
+  const [archived, setArchived] = useState('');
+  const [editing, setEditing] = useState<ClientRecord | 'new' | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const term = useDeferredValue(search.trim());
+  const list = useList(['clients'], clientsApi.list, { search: term || undefined, archived: archived || undefined });
+  const current = editing && editing !== 'new' ? editing : null;
+  const canAdd = role === 'principal' || role === 'lawyer' || role === 'administrator';
 
-  const { data: clients, isLoading } = useQuery({
-    queryKey: ['clients'],
-    queryFn: clientsApi.list
-  });
-
-  const createMutation = useMutation({
-    mutationFn: clientsApi.create,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      setIsModalOpen(false);
-      setFormData({ name: '', contact_info: '' });
-    }
-  });
-
-  const filteredClients = clients?.data?.filter((c) => 
-    c.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const toggleArchive = (client: ClientRecord) => {
+    const archive = !client.archived_at;
+    setConfirmation({
+      title: archive ? 'Archive client?' : 'Restore client?',
+      body: archive ? `${client.name} will leave the active list. Matter records are kept.` : `${client.name} will return to the active list.`,
+      label: archive ? 'Archive' : 'Restore',
+      run: async () => { await clientsApi.update(client.id, { archived: archive }); await refresh(); toast(archive ? 'Client archived.' : 'Client restored.'); },
+    });
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-white">Clients</h1>
-          <p className="text-muted-foreground">Manage your legal clients and their information.</p>
-        </div>
-        <Button onClick={() => setIsModalOpen(true)} className="gap-2">
-          <UserPlus className="h-4 w-4" /> Add Client
-        </Button>
+    <>
+      <PageHeader title="Clients" description="People and organisations the firm acts for." action={canAdd && <Button onClick={() => setEditing('new')}><Plus /> Add client</Button>} />
+      <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
+        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name" aria-label="Search clients" className="h-10" />
+        <Select aria-label="Show" value={archived} onChange={(event) => setArchived(event.target.value)}>
+          <option value="">Active</option><option value="true">Archived</option>
+        </Select>
       </div>
-
-      <div className="flex items-center gap-4 bg-white/5 p-4 rounded-xl border border-white/5">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search clients..." 
-            className="pl-9 bg-black/20 border-white/10"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className="glass-panel rounded-xl overflow-hidden border-white/5">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="bg-white/5 border-b border-white/5">
-              <th className="p-4 text-sm font-semibold text-white">Name</th>
-              <th className="p-4 text-sm font-semibold text-white">Contact Info</th>
-              <th className="p-4 text-sm font-semibold text-white">Created At</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/5">
-            {isLoading ? (
-              <tr><td colSpan={3} className="p-8 text-center text-muted-foreground">Loading clients...</td></tr>
-            ) : filteredClients?.map((client) => (
-              <tr key={client.id} className="hover:bg-white/5 transition-colors">
-                <td className="p-4 text-sm text-white font-medium">{client.name}</td>
-                <td className="p-4 text-sm text-muted-foreground">{client.contact_info || 'N/A'}</td>
-                <td className="p-4 text-sm text-muted-foreground">{new Date(client.created_at).toLocaleDateString()}</td>
-              </tr>
-            ))}
-            {filteredClients?.length === 0 && (
-              <tr><td colSpan={4} className="p-8 text-center text-muted-foreground">No clients found.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Manual Modal Implementation for Add Client */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="glass-panel w-full max-w-md p-8 rounded-2xl border border-white/10 animate-in fade-in zoom-in duration-200">
-            <h2 className="text-xl font-bold text-white mb-6">Add New Client</h2>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Name</label>
-                <Input 
-                  placeholder="John Doe" 
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="bg-black/20 border-white/10 h-11"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Contact Info</label>
-                <Input 
-                  placeholder="email@example.com, phone, etc." 
-                  value={formData.contact_info}
-                  onChange={(e) => setFormData({ ...formData, contact_info: e.target.value })}
-                  className="bg-black/20 border-white/10 h-11"
-                />
-              </div>
-            </div>
-            <div className="flex gap-3 mt-8">
-              <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="flex-1">Cancel</Button>
-              <Button 
-                onClick={() => createMutation.mutate(formData)} 
-                disabled={!formData.name || createMutation.isPending}
-                className="flex-1"
-              >
-                {createMutation.isPending ? 'Saving...' : 'Create Client'}
-              </Button>
-            </div>
-          </div>
-        </div>
+      <Panel>
+        {list.isLoading ? <Loading /> : list.isError ? <Failed error={list.error} retry={() => void list.refetch()} />
+          : list.rows.length === 0 ? <Empty title="No clients here">{canAdd ? 'Add your first client.' : 'You see clients linked to matters you can access.'}</Empty>
+          : (
+            <>
+              <ul className="divide-y divide-border">
+                {list.rows.map((client) => (
+                  <li key={client.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{client.name}</p>
+                      <p className="break-words text-xs text-muted-foreground">{client.contact_info || 'No contact details'} · Added {formatDate(client.created_at, timezone)}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setEditing(client)}>Edit</Button>
+                      <Button size="sm" variant="ghost" onClick={() => toggleArchive(client)}>{client.archived_at ? 'Restore' : 'Archive'}</Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <LoadMore {...list.more} />
+            </>
+          )}
+      </Panel>
+      {editing && (
+        <FormDialog
+          title={current ? 'Edit client' : 'Add client'}
+          fields={[
+            { name: 'name', label: 'Name', required: true, minLength: 2, maxLength: 180 },
+            { name: 'contact_info', label: 'Contact details', type: 'textarea', maxLength: 500, placeholder: 'Phone, email or address' },
+          ]}
+          initial={{ name: current?.name ?? '', contact_info: current?.contact_info ?? '' }}
+          submitLabel={current ? 'Save changes' : 'Add client'}
+          onSubmit={async (values) => {
+            const data = { name: values.name!, contact_info: values.contact_info! };
+            if (current) await clientsApi.update(current.id, data);
+            else await clientsApi.create(data);
+            await refresh();
+            toast(current ? 'Client updated.' : 'Client added.');
+          }}
+          onClose={() => setEditing(null)}
+        />
       )}
-    </div>
+      <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
+    </>
   );
 }

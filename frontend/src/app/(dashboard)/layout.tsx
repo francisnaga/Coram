@@ -1,6 +1,5 @@
-
-import DashboardLayout from '@/components/DashboardLayout';
+import AppShell from '@/components/AppShell';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return <AppShell>{children}</AppShell>;
 }

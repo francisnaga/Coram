@@ -36,7 +36,7 @@ export const updateDiaryEventSchema = z.object({
   title: z.string().trim().min(3).max(180).optional(),
   description: z.string().trim().max(5000).optional(),
   startsAt: dateTime.optional(),
-  endsAt: dateTime.optional(),
+  endsAt: dateTime.nullable().optional(),
   allDay: z.boolean().optional(),
   location: z.string().trim().max(240).optional(),
   sourceReference: z.string().trim().max(240).optional(),

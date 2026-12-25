@@ -2,7 +2,7 @@
 
 ## Target database
 
-Chambers OS uses a dedicated PostgreSQL schema named `chambers` inside the selected `whatsapp-ai-desk` Supabase project. The project already contains other applications in `public` and `orvane`; these migrations do not alter those schemas.
+Coram uses a dedicated PostgreSQL schema named `chambers` inside the selected `whatsapp-ai-desk` Supabase project. The project already contains other applications in `public` and `orvane`; these migrations do not alter those schemas.
 
 Supabase Auth remains project-wide. A user account created in this Supabase project is a project Auth identity and may be used by other apps on the same project. Chambers business records, memberships, matters, tasks and diary data are stored separately in `chambers`.
 
@@ -56,9 +56,26 @@ It deliberately does not copy, rename or alter existing `public` tables, and doe
 - Principal/lawyer verification and dispute workflows.
 - Audit history and automatic verification reset after date/source changes.
 
+## 005 — Security and hardening
+
+`005_security_and_hardening.sql` must be applied after 001–004. It:
+- Fixes client creation, which failed for every role under 004 and earlier.
+- Resets lawyer verification when a diary event's title or location changes.
+- Keeps the original task completer, and tightens moving and creating work items and tasks.
+- Removes direct updates to matters, so every change is recorded in activity history.
+- Makes suspended or archived firms read- and write-blocked, and limits each user to three firms.
+- Adds client archiving, staff invitations, staff management and matter access functions.
+- Revokes function execution from anonymous users.
+
+Invitations can only be accepted by an account whose email is confirmed, so keep email confirmation switched on in Supabase Auth.
+
+## Tests
+
+`tests/run.sh` applies every migration to an empty PostgreSQL database (with a minimal Supabase stand-in), then runs the isolation, workflow and invariant tests. Never run it against a real project.
+
 ## Validation status
 
-The migrations are authored but have not been applied to the shared WhatsApp AI Desk database. GitHub CI now applies them to an ephemeral PostgreSQL test service and runs a two-firm RLS smoke test. That test is useful but does not replace a Supabase staging-branch validation of PostgREST schema exposure, Auth integration and Storage behavior.
+The migrations are authored but have not been applied to the shared WhatsApp AI Desk database. GitHub CI applies them to an ephemeral PostgreSQL test service and runs `tests/run.sh`. That test is useful but does not replace a Supabase staging-branch validation of PostgREST schema exposure, Auth integration and Storage behavior.
 
 Do not use real client data until:
 - PostgreSQL migration tests pass.

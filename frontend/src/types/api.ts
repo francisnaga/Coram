@@ -4,46 +4,12 @@ export interface ClientRecord {
   name: string;
   contact_info: string | null;
   created_at: string;
+  archived_at: string | null;
 }
 
 export interface ClientInput {
   name: string;
   contact_info?: string;
-}
-
-export interface CaseRecord {
-  id: string;
-  client_id: string;
-  title: string;
-  type: string;
-  status: string;
-  created_at: string;
-  clients?: {
-    name: string;
-  } | null;
-}
-
-export interface CaseInput {
-  client_id: string;
-  title: string;
-  type: string;
-  status?: string;
-}
-
-export interface DocumentRecord {
-  id: string;
-  case_id: string | null;
-  filename: string;
-  file_url: string;
-  uploaded_at: string;
-}
-
-export interface ChatMessageRecord {
-  id: string;
-  case_id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  created_at: string;
 }
 
 export interface FirmRecord {
@@ -197,6 +163,7 @@ export interface WorkItemRecord {
 }
 
 export interface WorkItemInput {
+  assignedToMembershipId?: string;
   sourceType: WorkItemSourceType;
   title: string;
   description?: string;
@@ -252,7 +219,7 @@ export interface TaskUpdateInput {
   title?: string;
   description?: string;
   priority?: MatterPriority;
-  dueAt?: string;
+  dueAt?: string | null;
   assignedToMembershipId?: string;
 }
 
@@ -325,9 +292,39 @@ export interface DiaryEventUpdateInput {
   title?: string;
   description?: string;
   startsAt?: string;
-  endsAt?: string;
+  endsAt?: string | null;
   allDay?: boolean;
   location?: string;
   sourceReference?: string;
   sourceNote?: string;
+}
+
+export interface Page<T> {
+  data: T[];
+  page: { limit: number; offset: number; total: number };
+}
+
+export type Role = FirmRecord['membership']['role'];
+
+export interface MemberRecord {
+  membership_id: string;
+  role: Role;
+  status: 'active' | 'suspended' | 'revoked' | 'invited';
+  email: string;
+  display_name: string | null;
+  joined_at: string | null;
+}
+
+export interface InvitationRecord {
+  id: string;
+  email: string;
+  role: Role;
+  expires_at: string;
+}
+
+export interface MyInvitation {
+  id: string;
+  firm_name: string;
+  role: Role;
+  expires_at: string;
 }
