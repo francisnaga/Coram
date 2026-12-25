@@ -40,6 +40,9 @@ type Item = {
   unsure?: string;
   quoteVerified?: boolean;
   savedId?: string;
+  /** Set on a card that changes something already saved: the record, and the row it replaces. */
+  updates?: string;
+  replaces?: string;
   draftRef?: string;
   error?: string;
   saving?: boolean;
@@ -181,10 +184,21 @@ export default function ClerkPage() {
 
     edit(x.id, { saving: true, error: undefined });
     const title = x.title.trim().slice(0, 180);
+    const done = (savedId: string) => {
+      setItems((all) => all.filter((y) => y.id !== x.replaces).map((y) => (y.id === x.id ? { ...y, saving: false, savedId } : y)));
+      void refresh();
+    };
 
     try {
       let savedId = x.taskId ?? x.eventId ?? '';
-      if (x.kind === 'task') {
+      if (x.updates) {
+        if (x.kind === 'task') {
+          await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined });
+        } else {
+          await diaryApi.update(x.updates, { title, startsAt: when, allDay: !x.time, location: x.location || undefined });
+        }
+        savedId = x.updates;
+      } else if (x.kind === 'task') {
         const res = await tasksApi.create({
           title,
           matterId: x.matterId || undefined,
@@ -244,8 +258,7 @@ export default function ClerkPage() {
         savedId = res.data.data.id;
       }
 
-      edit(x.id, { saving: false, savedId });
-      void refresh();
+      done(savedId);
     } catch (error) {
       edit(x.id, { saving: false, error: getErrorMessage(error) });
     }
@@ -260,7 +273,7 @@ export default function ClerkPage() {
       } else {
         await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
       }
-      setItems((all) => all.filter((y) => y.id !== x.id));
+      setItems((all) => all.filter((y) => y.id !== x.id && y.replaces !== x.id));
       void refresh();
     } catch (error) {
       edit(x.id, { saving: false, error: getErrorMessage(error) });
@@ -287,13 +300,15 @@ export default function ClerkPage() {
           // Thread persistence is best-effort; never block Clerk action.
         }
       }
-      const open = items.filter((x) => !x.savedId).slice(-20);
-      const pending = open.map((x, i) => ({ draftRef: `D${i + 1}`, kind: x.kind, title: x.title, date: x.date || undefined, time: x.time || undefined, priority: x.priority }));
+      // Saved tasks and diary entries go too, so "add a location" changes them instead of adding a copy.
+      const cards = items.filter((x) => !x.savedId || x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType])).slice(-20);
+      const pending = cards.map((x, i) => ({ draftRef: `D${i + 1}`, kind: x.kind, title: x.title, date: x.date || undefined, time: x.time || undefined, priority: x.priority, location: x.location || undefined, saved: Boolean(x.savedId) }));
       const today = `${toLocalInput(new Date(), timezone)} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: timezone })})`;
       const { data } = await api.post<{ reply?: string; steps?: string[]; followUps?: string[]; data: Omit<Item, 'id'>[] }>('/capture', {
         text: note,
         image,
         pending,
+        autoSave: readAuto(),
         today,
         ...(activeThreadId ? { threadId: activeThreadId } : {}),
         ...(historyPayload.length ? { history: historyPayload } : {}),
@@ -303,9 +318,25 @@ export default function ClerkPage() {
         a.kind === b.kind && a.title.trim().toLowerCase() === b.title.trim().toLowerCase() && (a.date ?? '') === (b.date ?? '');
       const byId = new Map<string, Item>();
       for (const x of data.data) {
-        const match = open[Number(x.draftRef?.slice(1)) - 1] ?? open.find((p) => same(p, x));
-        const id = match?.id ?? [...byId.values()].find((p) => same(p, x))?.id ?? crypto.randomUUID();
-        byId.set(id, { ...x, id });
+        let match = cards[Number(x.draftRef?.slice(1)) - 1] ?? cards.find((p) => same(p, x));
+        // If a change to that saved entry is already waiting, revise the waiting card.
+        match = cards.find((p) => !p.savedId && p.replaces === match?.id) ?? match;
+        if (!match) {
+          const id = [...byId.values()].find((p) => same(p, x))?.id ?? crypto.randomUUID();
+          byId.set(id, { ...x, id });
+        } else if (!match.savedId) {
+          byId.set(match.id, { ...x, id: match.id, updates: match.updates, replaces: match.replaces, kind: match.updates ? match.kind : x.kind });
+        } else {
+          const next = {
+            ...x, kind: match.kind, matterId: match.matterId,
+            date: x.date || match.date, time: x.time || match.time, location: x.location || match.location,
+            memberId: match.kind === 'task' ? x.memberId || match.memberId : match.memberId,
+          };
+          const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
+          if (!changed) continue;
+          const id = crypto.randomUUID();
+          byId.set(id, { ...next, id, updates: match.savedId, replaces: match.id });
+        }
       }
       const found = [...byId.values()];
       if (data.reply || (data.steps && data.steps.length) || (data.followUps && data.followUps.length)) {
@@ -567,7 +598,7 @@ export default function ClerkPage() {
             return (
               <article key={x.id} className="space-y-3 rounded-2xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">{kindLabels[x.kind]}</span>
+                  <span className="text-sm font-semibold">{x.updates ? `Change to ${kindLabels[x.kind].toLowerCase()}` : kindLabels[x.kind]}</span>
                   {isLegalDate(x.kind) && <Badge tone="warning">Unverified</Badge>}
                   {x.quoteVerified === false && <Badge tone="danger">Check quote</Badge>}
                   {x.priority !== 'normal' && <Badge tone={priorityTone[x.priority]}>{priorityLabels[x.priority]}</Badge>}
@@ -588,14 +619,21 @@ export default function ClerkPage() {
                           Time
                           <Input type="time" className="text-foreground" value={x.time ?? ''} onChange={(e) => edit(x.id, { time: e.target.value })} />
                         </label>
-                        <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
-                          <option value="">Me</option>
-                          {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
-                        </Select>
-                        <Select aria-label="Matter" value={x.matterId} onChange={(e) => edit(x.id, { matterId: e.target.value })}>
-                          <option value="">No matter</option>
-                          {matters.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                        </Select>
+                        {x.kind !== 'task' && Boolean(eventTypeLabels[x.kind as DiaryEventType]) && (
+                          <Input className="sm:col-span-2" aria-label="Location" placeholder="Location" value={x.location ?? ''} onChange={(e) => edit(x.id, { location: e.target.value })} />
+                        )}
+                        {(!x.updates || x.kind === 'task') && (
+                          <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
+                            <option value="">Me</option>
+                            {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
+                          </Select>
+                        )}
+                        {!x.updates && (
+                          <Select aria-label="Matter" value={x.matterId} onChange={(e) => edit(x.id, { matterId: e.target.value })}>
+                            <option value="">No matter</option>
+                            {matters.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                          </Select>
+                        )}
                       </>
                     )}
                     {x.kind === 'update_task' && (
@@ -614,6 +652,7 @@ export default function ClerkPage() {
                     <p className="text-xs text-muted-foreground">
                       {[
                         x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null,
+                        x.location,
                         x.memberId ? name(x.memberId) : null,
                         matters.find((m) => m.value === x.matterId)?.label,
                       ].filter(Boolean).join(', ') || x.reason || 'Ready to save'}
@@ -668,13 +707,14 @@ export default function ClerkPage() {
               <li key={x.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
                 <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{x.title}</p>
+                  <p className="text-sm font-medium break-words">{x.title}</p>
                   <p className="text-xs text-muted-foreground">
                     {kindLabels[x.kind]}
                     {x.date ? ` · ${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : ''}
+                    {x.location ? ` · ${x.location}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                   {calEvent && (
                     <>
                       <Button
