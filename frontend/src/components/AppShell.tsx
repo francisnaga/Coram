@@ -8,20 +8,20 @@ import { BriefcaseBusiness, CalendarDays, ClipboardList, FileText, LayoutDashboa
 import { Brand } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
-import { Badge, Failed, Select } from './ui/kit';
+import { Failed, Select } from './ui/kit';
 import { firmsApi, readActiveFirm, subscribeActiveFirm, writeActiveFirm } from '@/lib/api';
 import { createClient } from '@/lib/supabase';
 import { roleLabels, useMatterOptions, WorkspaceContext } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 
 const navigation = [
-  { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Capture', href: '/dashboard/capture', icon: Mic },
-  { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
+  { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Clerk', href: '/dashboard/capture', icon: Mic },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
-  { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+  { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
+  { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Documents', href: '/dashboard/documents', icon: FileText },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
@@ -30,15 +30,14 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main">
-      <ul className="space-y-1">
+      <ul className="space-y-0.5">
         {navigation.map((item) => {
-          // Overview must match exactly, or it would be highlighted on every page.
           const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
           return (
             <li key={item.href}>
               <Link href={item.href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
-                className={cn('flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium', active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
-                <item.icon className={cn('h-4 w-4', active && 'text-brass')} aria-hidden="true" />
+                className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium', active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}>
+                <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {item.name}
               </Link>
             </li>
@@ -51,31 +50,29 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 
 const tabs = [
   { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Clerk', href: '/dashboard/capture', icon: Mic },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
-  { name: 'Capture', href: '/dashboard/capture', icon: Mic },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
 ];
 
-/** Phone navigation: the daily screens within thumb reach, capture in the middle. */
+/** Compact mobile bottom navigation without a bulky floating button. */
 function TabBar({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
-  const item = 'flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold';
+  const item = 'flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium';
   return (
-    <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
       {tabs.map((tab) => {
-        const active = pathname === tab.href;
+        const active = pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(`${tab.href}/`));
         return (
           <Link key={tab.href} href={tab.href} aria-current={active ? 'page' : undefined} className={cn(item, active ? 'text-foreground' : 'text-muted-foreground')}>
-            {tab.href === '/dashboard/capture'
-              ? <span className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-ribbon text-white ring-4 ring-background"><tab.icon className="h-6 w-6" aria-hidden="true" /></span>
-              : <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', active && 'bg-muted')}><tab.icon className="h-5 w-5" aria-hidden="true" /></span>}
-            {tab.name}
+            <tab.icon className={cn('h-5 w-5', active && 'text-primary')} aria-hidden="true" />
+            <span>{tab.name}</span>
           </Link>
         );
       })}
       <button type="button" onClick={onMore} className={cn(item, 'text-muted-foreground')}>
-        <span className="flex h-7 w-12 items-center justify-center"><Menu className="h-5 w-5" aria-hidden="true" /></span>
-        More
+        <Menu className="h-5 w-5" aria-hidden="true" />
+        <span>More</span>
       </button>
     </nav>
   );
@@ -161,35 +158,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   if (firms.isError) return <main className="mx-auto max-w-md py-20"><Failed error={firms.error} retry={() => void firms.refetch()} /></main>;
-  if (!firm || firm.id !== selected || !list) return <p role="status" className="p-8 text-sm text-muted-foreground">Opening your workspace…</p>;
+  if (!firm || firm.id !== selected || !list) return <p role="status" className="p-8 text-sm text-muted-foreground">Opening workspace…</p>;
 
   return (
     <WorkspaceContext.Provider value={{ firm, firms: list }}>
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
-      <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-6 border-r border-border bg-card p-4 lg:flex">
-        <Link href="/dashboard" className="px-2"><Brand /></Link>
+      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border bg-background p-3 lg:flex">
+        <Link href="/dashboard" className="px-2 py-1"><Brand /></Link>
         <Nav />
       </aside>
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-3 sm:px-6">
+      <div className="lg:pl-56">
+        <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
           {list.length > 1 ? (
-            <Select aria-label="Active firm" value={firm.id} onChange={(event) => switchFirm(event.target.value)} className="h-9 max-w-52">
+            <Select aria-label="Active firm" value={firm.id} onChange={(event) => switchFirm(event.target.value)} className="h-8 max-w-52 text-sm">
               {list.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           ) : (
-            <p className="truncate text-sm font-semibold">{firm.name}</p>
+            <p className="truncate text-sm font-medium">{firm.name}</p>
           )}
-          <span className="hidden sm:inline"><Badge>{roleLabels[firm.membership.role]}</Badge></span>
           <div className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="rounded-md p-2 text-muted-foreground hover:bg-muted"><Search className="h-5 w-5" /></button>
-            <button type="button" onClick={() => void signOut()} aria-label="Sign out" className="rounded-md p-2 text-muted-foreground hover:bg-muted"><LogOut className="h-5 w-5" /></button>
+            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Search className="h-4 w-4" /></button>
+            <button type="button" onClick={() => void signOut()} aria-label="Sign out" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
-        <main id="content" className="mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-5 sm:px-6 lg:pb-8">{children}</main>
+        <main id="content" className="mx-auto max-w-5xl space-y-6 px-4 pb-24 pt-6 sm:px-6 lg:pb-10">{children}</main>
       </div>
       <TabBar onMore={() => setMenu(true)} />
       {menu && (
-        <Modal open onClose={() => setMenu(false)} title="Coram" description={`${firm.name} · ${roleLabels[firm.membership.role]}`}>
+        <Modal open onClose={() => setMenu(false)} title="Menu" description={roleLabels[firm.membership.role]}>
           <Nav onNavigate={() => setMenu(false)} />
         </Modal>
       )}

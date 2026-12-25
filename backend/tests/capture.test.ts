@@ -108,11 +108,58 @@ test('capture sends Sonnet 5.6 compatible request and parses thinking + tool_use
     memberId: '',
     matterId: '',
     unsure: 'Who is “Ada”?',
+    quoteVerified: true,
   }]);
   assert.deepEqual(capturedBody?.tool_choice, { type: 'auto' });
   const tools = capturedBody?.tools as Array<{ strict?: boolean; input_schema: { additionalProperties?: boolean } }>;
   assert.equal(tools[0]?.strict, true);
   assert.equal(tools[0]?.input_schema.additionalProperties, false);
+});
+
+test('docproof flags ungrounded quotes and Inkto [?] markers', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === 'https://api.anthropic.com/v1/messages') {
+      return new Response(JSON.stringify({
+        stop_reason: 'tool_use',
+        content: [{
+          type: 'tool_use',
+          name: 'propose',
+          input: {
+            reply: 'Found one item.',
+            items: [{
+              kind: 'hearing',
+              title: 'Adjournment',
+              date: '2027-01-12',
+              time: '09:00',
+              assignee: null,
+              matter: null,
+              source: 'Completely invented line not in text',
+              priority: 'normal',
+              assigneeRef: null,
+              matterRef: null,
+              clientRef: null,
+              taskRef: null,
+              matterTypeRef: null,
+              contactInfo: null,
+              location: null,
+              status: null,
+              reason: null,
+              unsure: null,
+            }],
+          },
+        }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(input, init);
+  };
+  const res = await callCapture({ text: 'Okafor v. Bello adjourned to 12 Jan 2027.', today: '2026-12-25' }, 'good');
+  assert.equal(res.status, 200);
+  const payload = await res.json() as { reply?: string; data: Record<string, unknown>[] };
+  assert.equal(payload.reply, 'Found one item.');
+  assert.equal(payload.data[0]?.quoteVerified, false);
+  assert.match(String(payload.data[0]?.unsure), /did not match text verbatim/);
 });
 
 test('capture returns 502 on schema_enforcement_failed or max_tokens', async () => {
