@@ -162,6 +162,57 @@ test('docproof flags ungrounded quotes and Inkto [?] markers', async () => {
   assert.match(String(payload.data[0]?.unsure), /did not match text verbatim/);
 });
 
+test('capture falls back to GEMINI_API_KEY when ANTHROPIC_API_KEY is unset', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.GEMINI_API_KEY = 'gemini-test-key';
+  let seenHeader = '';
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      seenHeader = new Headers(init?.headers).get('x-goog-api-key') ?? '';
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                reply: 'Added hearing to review.',
+                items: [{
+                  kind: 'hearing',
+                  title: 'Okafor mention',
+                  date: '2027-01-12',
+                  time: '09:00',
+                  assignee: null,
+                  matter: null,
+                  source: 'Okafor mention 12 January 2027 at 9',
+                  priority: 'normal',
+                  assigneeRef: null,
+                  matterRef: null,
+                  clientRef: null,
+                  taskRef: null,
+                  matterTypeRef: null,
+                  contactInfo: null,
+                  location: null,
+                  status: null,
+                  reason: null,
+                  unsure: null,
+                }],
+              }),
+            }],
+          },
+        }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(input, init);
+  };
+  const res = await callCapture({ text: 'Okafor mention 12 January 2027 at 9', today: '2026-12-25' }, 'good');
+  assert.equal(res.status, 200);
+  assert.equal(seenHeader, 'gemini-test-key');
+  const payload = await res.json() as { reply?: string; data: Record<string, unknown>[] };
+  assert.equal(payload.reply, 'Added hearing to review.');
+  assert.equal(payload.data[0]?.quoteVerified, true);
+  delete process.env.GEMINI_API_KEY;
+});
+
 test('capture returns 502 on schema_enforcement_failed or max_tokens', async () => {
   process.env.ANTHROPIC_API_KEY = 'test-key';
   for (const stopReason of ['max_tokens', 'schema_enforcement_failed']) {
