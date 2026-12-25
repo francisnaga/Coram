@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'node:crypto';
 import { currentFirm, firms, invitations, members } from './routes/firmRoutes';
+import captureRoutes from './routes/captureRoutes';
 import clientRoutes from './routes/clientRoutes';
 import matterRoutes from './routes/matterRoutes';
 import workItemRoutes from './routes/workItemRoutes';
@@ -54,6 +55,8 @@ export const createApp = () => {
 
   // Generous because a whole office usually shares one IP address.
   app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: 'draft-8', legacyHeaders: false }));
+  // Before the global parser: photos need a larger limit.
+  app.use('/api/capture', captureRoutes);
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/firms', firms);

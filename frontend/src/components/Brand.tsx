@@ -1,10 +1,8 @@
 export function Mark({ className = 'h-8 w-8' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 128 128" className={className} aria-hidden="true">
-      <rect width="128" height="128" rx="28" fill="#101827" />
-      <path d="M87 29H57a29 29 0 0 0 0 70h30" fill="none" stroke="#D8B77A" strokeWidth="9" strokeLinecap="square" />
-      <path d="M59 49h31M52 64h38M59 79h31" fill="none" stroke="#F4F1E9" strokeWidth="5" strokeLinecap="round" />
-      <path d="M92 29v12M92 87v12" fill="none" stroke="#6D91D8" strokeWidth="5" strokeLinecap="round" />
+    <svg viewBox="0 0 100 100" className={className} fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" d="M50 8C24.6 8 10 22.8 10 49v39a4 4 0 0 0 4 4h72a4 4 0 0 0 4-4V49C90 22.8 75.4 8 50 8Zm8.5 31.5a11.5 11.5 0 0 0-11.5 11.5V92H70V51a11.5 11.5 0 0 0-11.5-11.5Z" />
+      <rect x="53" y="61" width="11" height="31" rx="2" />
     </svg>
   );
 }
