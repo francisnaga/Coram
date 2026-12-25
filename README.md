@@ -26,7 +26,7 @@ The current foundation covers firm onboarding, client and matter management, wor
 Some capabilities are deliberately not enabled yet:
 
 - Document upload and download are disabled while private, durable document storage and access checks are completed.
-- AI capture proposes tasks and diary entries from speech, text or photos; nothing is saved until a person confirms. It needs ANTHROPIC_API_KEY on the backend.
+- AI capture proposes tasks and diary entries from speech, text or photos; nothing is saved until a person confirms. It needs GEMINI_API_KEY on the backend.
 - Calendar integrations, notifications and invitation emails remain future work.
 
 This is intentional. Legal records need dependable permissions and storage before convenience features are switched on.
