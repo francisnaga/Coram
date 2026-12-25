@@ -290,3 +290,26 @@ test('transcribe needs a key, then forwards the recording', async () => {
   assert.deepEqual(await res.json(), { data: { text: 'Hearing Friday' } });
   delete process.env.TRANSCRIBE_API_KEY;
 });
+
+test('a quote built from earlier typed turns is not flagged, and saved cards reach the model', async () => {
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
+  let sent = '';
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === 'https://api.anthropic.com/v1/messages') {
+      sent = String(init?.body);
+      return Response.json({ stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'propose', input: {
+        items: [{ kind: 'appointment', title: 'Prep session', source: 'Tomorrow at 10:00 AM Conference Room A', draftRef: 'D1' }],
+      } }] });
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  const res = await callCapture({
+    text: 'Conference Room A', today: '2026-12-25', autoSave: true,
+    history: [{ role: 'user', text: 'Tomorrow at 10:00 AM' }],
+    pending: [{ draftRef: 'D1', kind: 'appointment', title: 'Prep session', saved: true }],
+  }, 'good');
+  const payload = await res.json() as { data: { quoteVerified?: boolean }[] };
+  assert.equal(payload.data[0]?.quoteVerified, true);
+  assert.ok(sent.includes('Auto-save is on'));
+  assert.ok(sent.includes('saved\\":true'));
+});
