@@ -163,7 +163,9 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                 };
                 const googleUrl = buildGoogleCalendarUrl(calEvent);
                 return (
-                  <>
+                  <details className="text-sm">
+<summary className="cursor-pointer py-1.5 text-muted-foreground">Add to calendar</summary>
+<div className="flex gap-2 pt-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -181,7 +183,8 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                         </a>
                       </Button>
                     )}
-                  </>
+                  </div>
+</details>
                 );
               })()}
               {canVerify(event) && <Button size="sm" onClick={() => setReview({ event, mode: 'verify' })}>Verify</Button>}

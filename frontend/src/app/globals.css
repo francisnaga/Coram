@@ -83,3 +83,7 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 }
+
+.shimmer { color: transparent; background: linear-gradient(90deg, #8a8780 35%, currentcolor 50%, #8a8780 65%); background: linear-gradient(90deg, #77746d 35%, #c96846 50%, #77746d 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: inherit; background: none; } }
