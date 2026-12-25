@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Badge, Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, toOptions } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { clientsApi, mattersApi } from '@/lib/api';
-import { formatDate, priorityLabels, priorityTone } from '@/lib/format';
+import { priorityLabels, priorityTone } from '@/lib/format';
 import { matterStatusLabels } from '@/lib/matters';
 import { useList, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { MatterPriority } from '@/types/api';
@@ -50,7 +50,7 @@ function NewMatter({ onClose }: { onClose: () => void }) {
 }
 
 export default function MattersPage() {
-  const { timezone, role } = useWorkspace();
+  const { role } = useWorkspace();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('active');
   const [creating, setCreating] = useState(false);
@@ -81,11 +81,10 @@ export default function MattersPage() {
                       <p className="text-xs font-medium text-brass">{matter.reference}</p>
                       <p className="text-sm font-semibold">{matter.title}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <Badge>{matterStatusLabels[matter.status]}</Badge>
+                        {matter.status !== 'open' && <Badge>{matterStatusLabels[matter.status]}</Badge>}
                         {matter.priority !== 'normal' && <Badge tone={priorityTone[matter.priority]}>{priorityLabels[matter.priority]}</Badge>}
                         <span>{matter.matter_types?.name}</span>
                         <span>{matter.matter_parties.find((party) => party.is_primary)?.party_name}</span>
-                        <span>Updated {formatDate(matter.updated_at, timezone)}</span>
                       </p>
                     </Link>
                   </li>

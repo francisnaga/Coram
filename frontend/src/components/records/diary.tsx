@@ -135,7 +135,7 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                 {event.location && <span>{event.location}</span>}
               </p>
               <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <Badge>{eventTypeLabels[event.event_type]}</Badge>
+                <span>{eventTypeLabels[event.event_type]}</span>
                 {event.status !== 'scheduled' && <Badge>{event.status === 'completed' ? 'Completed' : 'Cancelled'}</Badge>}
                 {event.verification_status === 'verified' && <Badge tone="success"><ShieldCheck className="h-3 w-3" /> Verified</Badge>}
                 {event.verification_status === 'unverified' && <Badge tone="warning"><AlertTriangle className="h-3 w-3" /> Unverified date</Badge>}
@@ -143,7 +143,7 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                 <span>{members.name(event.assigned_to_membership_id)}</span>
                 {event.matters && <Link className="text-brass hover:underline" href={`/dashboard/matters/${event.matters.id}`}>{event.matters.reference}</Link>}
               </p>
-              {event.source_note && <p className="text-xs text-muted-foreground">Source ({sourceLabels[event.source_type]}): {event.source_note}</p>}
+              {event.source_note && <p className="text-xs text-muted-foreground">{event.source_note}</p>}
               {event.verification_status === 'verified' && (
                 <p className="text-xs text-muted-foreground">Verified by {members.name(event.verified_by_membership_id)} on {formatDateTime(event.verified_at, timezone)}: {event.verification_note}</p>
               )}
@@ -163,7 +163,9 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                 };
                 const googleUrl = buildGoogleCalendarUrl(calEvent);
                 return (
-                  <>
+                  <details className="text-sm">
+<summary className="cursor-pointer py-1.5 text-muted-foreground">Add to calendar</summary>
+<div className="flex gap-2 pt-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -181,11 +183,15 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                         </a>
                       </Button>
                     )}
-                  </>
+                  </div>
+</details>
                 );
               })()}
               {canVerify(event) && <Button size="sm" onClick={() => setReview({ event, mode: 'verify' })}>Verify</Button>}
-              {canVerify(event) && event.verification_status !== 'disputed' && <Button size="sm" variant="outline" onClick={() => setReview({ event, mode: 'dispute' })}>Dispute</Button>}
+              <details className="text-sm">
+<summary className="cursor-pointer py-1.5 text-muted-foreground">More</summary>
+<div className="flex flex-wrap gap-2 pt-2">
+{canVerify(event) && event.verification_status !== 'disputed' && <Button size="sm" variant="outline" onClick={() => setReview({ event, mode: 'dispute' })}>Dispute</Button>}
               {canManage(event) && event.status === 'scheduled' && (
                 <>
                   <Button size="sm" variant="outline" onClick={() => setEditing(event)}>Edit</Button>
@@ -193,6 +199,8 @@ export function EventList({ events }: { events: DiaryEventRecord[] }) {
                   <Button size="sm" variant="ghost" onClick={() => setStatus(event, 'cancelled')}>Cancel</Button>
                 </>
               )}
+</div>
+</details>
             </div>
           </li>
         ))}

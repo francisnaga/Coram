@@ -46,6 +46,8 @@ export default function OverviewPage() {
   const todays = useQuery({ queryKey: ['diary', 'today', today], queryFn: () => diaryApi.list({ from, to, status: 'scheduled' }) });
   const unverified = useQuery({ queryKey: ['diary', 'unverified'], queryFn: () => diaryApi.list({ verificationStatus: 'unverified', status: 'scheduled', limit: 5 }) });
   const overdue = useQuery({ queryKey: ['tasks', 'overdue'], queryFn: () => tasksApi.list({ due: 'overdue', limit: 5 }) });
+  const todayRows = (todays.data as unknown as { data?: { id: string }[] } | { id: string }[] | undefined);
+  const todayIds = new Set((Array.isArray(todayRows) ? todayRows : todayRows?.data ?? []).map((row) => row.id));
   const queue = useQuery({ queryKey: ['work-items', 'overview'], queryFn: () => workItemsApi.list({ status: 'active', limit: 5 }) });
 
   return (
@@ -65,11 +67,11 @@ export default function OverviewPage() {
         <Section title="Court diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">
           {(rows) => <EventList events={rows} />}
         </Section>
-        <Section title="Overdue tasks" href="/dashboard/tasks" query={overdue} empty="Nothing overdue">
+        <Section title="Overdue tasks" href="/dashboard/tasks" query={overdue} empty="Nothing overdue" hideIfEmpty>
           {(rows) => <TaskList tasks={rows} />}
         </Section>
-        <Section title="Unverified dates" href="/dashboard/diary" query={unverified} empty="" hideIfEmpty>
-          {(rows) => <EventList events={rows} />}
+        <Section title="Unverified dates" href="/dashboard/diary" query={unverified} empty="No other unverified dates">
+          {(rows) => rows.every((row) => todayIds.has(row.id)) ? <p className="p-4 text-sm text-muted-foreground">Today’s dates are in the court diary above.</p> : <EventList events={rows.filter((row) => !todayIds.has(row.id))} />}
         </Section>
         <Section title="Work queue" href="/dashboard/work-queue" query={queue} empty="" hideIfEmpty>
           {(rows) => (

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, ImageUp, Loader2, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
+import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, ImageUp, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
+import { Mark } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
 import { eventTypeLabels, isLegalDate } from '@/components/records/diary';
@@ -39,6 +40,7 @@ type Item = {
   unsure?: string;
   quoteVerified?: boolean;
   savedId?: string;
+  draftRef?: string;
   error?: string;
   saving?: boolean;
 };
@@ -285,15 +287,27 @@ export default function ClerkPage() {
           // Thread persistence is best-effort; never block Clerk action.
         }
       }
+      const open = items.filter((x) => !x.savedId).slice(-20);
+      const pending = open.map((x, i) => ({ draftRef: `D${i + 1}`, kind: x.kind, title: x.title, date: x.date || undefined, time: x.time || undefined, priority: x.priority }));
       const today = `${toLocalInput(new Date(), timezone)} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: timezone })})`;
       const { data } = await api.post<{ reply?: string; steps?: string[]; followUps?: string[]; data: Omit<Item, 'id'>[] }>('/capture', {
         text: note,
         image,
+        pending,
         today,
         ...(activeThreadId ? { threadId: activeThreadId } : {}),
         ...(historyPayload.length ? { history: historyPayload } : {}),
       });
-      const found = data.data.map((x) => ({ ...x, id: crypto.randomUUID() }));
+      // A reply about a waiting card replaces it in place, so corrections never stack up.
+      const same = (a: { kind: string; title: string; date?: string }, b: { kind: string; title: string; date?: string }) =>
+        a.kind === b.kind && a.title.trim().toLowerCase() === b.title.trim().toLowerCase() && (a.date ?? '') === (b.date ?? '');
+      const byId = new Map<string, Item>();
+      for (const x of data.data) {
+        const match = open[Number(x.draftRef?.slice(1)) - 1] ?? open.find((p) => same(p, x));
+        const id = match?.id ?? [...byId.values()].find((p) => same(p, x))?.id ?? crypto.randomUUID();
+        byId.set(id, { ...x, id });
+      }
+      const found = [...byId.values()];
       if (data.reply || (data.steps && data.steps.length) || (data.followUps && data.followUps.length)) {
         setEntries((prev) => [...prev, {
           id: crypto.randomUUID(),
@@ -305,7 +319,7 @@ export default function ClerkPage() {
       } else if (!found.length) {
         setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'clerk', text: 'I found nothing to save in that.' }]);
       }
-      setItems((all) => [...all, ...found]);
+      setItems((all) => [...all.map((p) => byId.get(p.id) ?? p), ...found.filter((f) => !all.some((p) => p.id === f.id))]);
       setText('');
       scrollEnd();
 
@@ -536,7 +550,7 @@ export default function ClerkPage() {
 
       {/* Live status / errors */}
       <div aria-live="polite" className="space-y-2">
-        {working && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{working}…</p>}
+        {working && <p className="flex items-center gap-3 py-2 text-sm"><Mark className="h-5 w-5 text-primary motion-safe:animate-pulse" /><span className="shimmer">{working}…</span></p>}
         {problem && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/50 bg-card px-4 py-3 text-sm">
             <span>{problem.message}</span>

@@ -107,7 +107,7 @@ export function TaskList({ tasks }: { tasks: TaskRecord[] }) {
               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {isOverdue(task) && <Badge tone="danger">Overdue</Badge>}
                 {task.priority !== 'normal' && <Badge tone={priorityTone[task.priority]}>{priorityLabels[task.priority]}</Badge>}
-                <Badge>{taskStatusLabels[task.status]}</Badge>
+                {task.status !== 'open' && <Badge>{taskStatusLabels[task.status]}</Badge>}
                 <span>{task.due_at ? `Due ${formatDateTime(task.due_at, timezone)}` : 'No due date'}</span>
                 <span>{members.name(task.assigned_to_membership_id)}</span>
                 {task.matters && <Link className="text-brass hover:underline" href={`/dashboard/matters/${task.matters.id}`}>{task.matters.reference}</Link>}
@@ -115,7 +115,7 @@ export function TaskList({ tasks }: { tasks: TaskRecord[] }) {
             </div>
             <div className="flex shrink-0 gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditing(task)}>Edit</Button>
-              {isOpenTask(task) && <Button size="sm" disabled={busy === task.id} onClick={() => void complete(task)}>Complete</Button>}
+              {isOpenTask(task) && <Button size="sm" variant="outline" disabled={busy === task.id} onClick={() => void complete(task)}>Complete</Button>}
             </div>
           </li>
         ))}
