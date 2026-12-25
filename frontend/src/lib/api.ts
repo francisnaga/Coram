@@ -25,7 +25,7 @@ export const writeActiveFirm = (id: string | null) => {
   window.dispatchEvent(new Event(ACTIVE_FIRM_EVENT));
 };
 
-const api = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL || '/api', timeout: 30_000 });
+export const api = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL || '/api', timeout: 30_000 });
 
 api.interceptors.request.use(async (config) => {
   const { data: { session } } = await createClient().auth.getSession();

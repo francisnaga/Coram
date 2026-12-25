@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 
 const navigation = [
   { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Capture', href: '/dashboard/capture', icon: ClipboardList },
   { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
