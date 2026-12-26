@@ -248,7 +248,8 @@ const resolve = (
     matterId: matter?.id ?? '',
     ...(client ? { clientId: client.id } : {}),
     ...(existingTask ? { taskId: existingTask.id } : {}),
-    ...(existingEvent ? { eventId: existingEvent.id } : {}),
+    // Always show the entry that will actually change, whatever the model called it.
+    ...(existingEvent ? { eventId: existingEvent.id, title: existingEvent.title, was: lagos(existingEvent.starts_at) } : {}),
     ...(matterType ? { matterTypeId: matterType.id } : {}),
     ...(reason !== undefined ? { reason } : {}),
     ...(unsure !== undefined ? { unsure } : {}),

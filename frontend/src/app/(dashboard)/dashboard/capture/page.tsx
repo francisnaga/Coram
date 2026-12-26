@@ -47,6 +47,8 @@ type Item = {
   error?: string;
   saving?: boolean;
   confirmed?: boolean;
+  /** When the diary entry being changed is now set for. */
+  was?: string;
 };
 
 type Entry = {
@@ -233,7 +235,7 @@ export default function ClerkPage() {
       } else if (x.kind === 'reschedule_diary_event') {
         await diaryApi.update(x.eventId!, { startsAt: when!, allDay: !x.time, location: x.location || undefined });
       } else if (x.kind === 'adjourn_diary_event') {
-        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: x.source.slice(0, 1500) });
+        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: (x.source.trim().length > 2 ? x.source : 'Adjourned').slice(0, 1500) });
       } else if (x.kind === 'client') {
         const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined, confirmed: x.confirmed });
         savedId = res.data.data.id;
@@ -627,10 +629,11 @@ export default function ClerkPage() {
                 </div>
 
                 {x.unsure && <p className="text-sm text-warning">{x.unsure}</p>}
+                {x.was && <p className="text-xs text-muted-foreground">Currently {x.was}</p>}
 
                 {isExpanded ? (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <Input className="sm:col-span-2" aria-label="Title" value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
+                    <Input className="sm:col-span-2" aria-label="Title" readOnly={Boolean(x.was)} value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
                     {(x.kind !== 'client' && x.kind !== 'matter') && (
                       <>
                         <label className="block min-w-0 space-y-1 text-xs text-muted-foreground">
@@ -644,13 +647,13 @@ export default function ClerkPage() {
                         {x.kind !== 'task' && Boolean(eventTypeLabels[x.kind as DiaryEventType]) && (
                           <Input className="sm:col-span-2" aria-label="Location" placeholder="Location" value={x.location ?? ''} onChange={(e) => edit(x.id, { location: e.target.value })} />
                         )}
-                        {(!x.updates || x.kind === 'task') && (
+                        {((!x.updates && !x.was) || x.kind === 'task') && (
                           <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
                             <option value="">Me</option>
                             {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
                           </Select>
                         )}
-                        {!x.updates && (
+                        {!x.updates && !x.was && (
                           <Select aria-label="Matter" value={x.matterId} onChange={(e) => edit(x.id, { matterId: e.target.value })}>
                             <option value="">No matter</option>
                             {matters.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
