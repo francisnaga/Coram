@@ -120,8 +120,8 @@ type Matter = {
   matter_assignments?: { membership_id: string; assignment_role: string; revoked_at: string | null }[] | null;
 };
 type Client = { id: string; name: string; contact_info: string | null };
-type OpenTask = { id: string; title: string; status: string; assigned_to_membership_id: string; matter_id: string | null };
-type DiaryEventLite = { id: string; title: string; event_type: string; starts_at: string; all_day: boolean; location: string | null };
+type OpenTask = { due_at?: string | null; id: string; title: string; status: string; assigned_to_membership_id: string; matter_id: string | null };
+type DiaryEventLite = { matter_id?: string | null; assigned_to_membership_id?: string; id: string; title: string; event_type: string; starts_at: string; all_day: boolean; location: string | null };
 type MatterType = { id: string; name: string; slug: string };
 
 /**
@@ -134,11 +134,11 @@ const loadContext = async (req: Request) => {
     db.rpc('list_firm_members', { p_firm_id: firmId }),
     db.from('matters').select('id, reference, title, matter_parties(party_name), matter_assignments(membership_id, assignment_role, revoked_at)')
       .eq('firm_id', firmId).in('status', ['open', 'on_hold']).order('updated_at', { ascending: false }).limit(150),
-    db.from('tasks').select('id, title, status, assigned_to_membership_id, matter_id')
+    db.from('tasks').select('id, title, status, assigned_to_membership_id, matter_id, due_at')
       .eq('firm_id', firmId).in('status', ['open', 'in_progress', 'blocked']).order('updated_at', { ascending: false }).limit(200),
     db.from('clients').select('id, name, contact_info').eq('firm_id', firmId).is('archived_at', null).limit(150),
     db.from('matter_types').select('id, name, slug').eq('firm_id', firmId).order('sort_order', { ascending: true }).limit(50),
-    db.from('diary_events').select('id, title, event_type, starts_at, all_day, location')
+    db.from('diary_events').select('id, title, event_type, starts_at, all_day, location, matter_id, assigned_to_membership_id')
       .eq('firm_id', firmId).eq('status', 'scheduled').gte('starts_at', new Date(Date.now() - 86_400_000).toISOString())
       .order('starts_at', { ascending: true }).limit(60),
   ]);
@@ -174,8 +174,10 @@ const describe = ({ people, matters, clients, tasks, events, matterTypes, load }
   });
   const clientLines = clients.map((c, i) => `C${i + 1}: ${clean(c.name)}`);
   const typeLines = matterTypes.map((t, i) => `Y${i + 1}: ${clean(t.name)}`);
-  const taskLines = tasks.slice(0, 40).map((t, i) => `T${i + 1}: ${clean(t.title)} (${t.status}, ${person.get(t.assigned_to_membership_id) ?? 'staff'})`);
-  const eventLines = events.slice(0, 40).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${lagos(e.starts_at)}${e.location ? ` @ ${clean(e.location)}` : ''}`);
+  const fileKey = new Map(matters.map((m, i) => [m.id, `M${i + 1}`]));
+  const about = (matterId?: string | null) => (matterId && fileKey.has(matterId) ? `, matter ${fileKey.get(matterId)}` : '');
+  const taskLines = tasks.slice(0, 40).map((t, i) => `T${i + 1}: ${clean(t.title)} (${t.status}, ${person.get(t.assigned_to_membership_id) ?? 'staff'}, ${t.due_at ? `due ${lagos(t.due_at)}` : 'no due date'}${about(t.matter_id)})`);
+  const eventLines = events.slice(0, 40).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${lagos(e.starts_at)}${e.location ? ` @ ${clean(e.location)}` : ''}${about(e.matter_id)}, ${person.get(e.assigned_to_membership_id ?? '') ?? 'staff'}`);
   return [
     `PEOPLE\n${lines.join('\n') || 'none'}`,
     `MATTERS\n${files.join('\n') || 'none'}`,
@@ -446,12 +448,11 @@ ${describe(ctx, self.id)}`;
     const needsApproval = resolvedItems.some((x) => !autoSave || x.unsure || x.quoteVerified === false
       || ['hearing', 'filing_deadline', 'client', 'matter', 'update_task', 'cancel_diary_event'].includes(x.kind)
       || (x.kind !== 'task' && !x.date));
-    const question = (result.data.reply ?? '').split(/(?<=[.!?])\s+/).filter((s) => s.endsWith('?')).join(' ');
-    // The model writes before anything is saved, so it must not report the outcome.
+    // Keep the model's answer and warnings; say first whether anything is saved.
     const reply = resolvedItems.length ? [
       needsApproval ? 'Ready for you to approve. Nothing is saved until a card shows a tick.' : 'Saving now. A tick on the card means it is saved.',
       clash.length ? 'You already have a diary entry on that date.' : '',
-      question,
+      result.data.reply,
     ].filter(Boolean).join(' ') : result.data.reply;
     const steps: string[] = [];
 

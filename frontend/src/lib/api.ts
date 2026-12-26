@@ -94,7 +94,24 @@ export const tasksApi = {
 };
 export const diaryApi = {
   list: list<T.DiaryEventRecord>('/diary'),
-  create: (data: T.DiaryEventInput) => post('/diary', data),
+  // Every new entry, from the form or the Clerk, is checked for risky dates first.
+  create: async (data: T.DiaryEventInput) => {
+    const start = new Date(data.startsAt);
+    const day = 86_400_000;
+    const near = await list<T.DiaryEventRecord>('/diary')({
+      status: 'scheduled', from: new Date(start.getTime() - day).toISOString(), to: new Date(start.getTime() + day).toISOString(),
+    });
+    const sameTime = data.allDay ? [] : near.data.filter((e) => !e.all_day && new Date(e.starts_at).getTime() === start.getTime());
+    const copy = near.data.find((e) => e.title.trim().toLowerCase() === data.title.trim().toLowerCase()
+      && new Date(e.starts_at).toDateString() === start.toDateString());
+    const warnings = [
+      start.getTime() < Date.now() - day ? `This date has passed (${start.toLocaleDateString('en-GB', { dateStyle: 'long' })}).` : '',
+      copy ? `“${copy.title}” is already in the diary that day.` : '',
+      !copy && sameTime.length ? `“${sameTime[0].title}” is at the same time.` : '',
+    ].filter(Boolean);
+    if (warnings.length && !window.confirm(`${warnings.join('\n')}\n\nSave anyway?`)) throw new Error('Not saved.');
+    return post('/diary', data);
+  },
   update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),
   dispute: (id: string, disputeNote: string) => post(`/diary/${id}/dispute`, { disputeNote }),
