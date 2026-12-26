@@ -10,6 +10,7 @@ export interface ClientRecord {
 export interface ClientInput {
   name: string;
   contact_info?: string;
+  confirmed?: boolean;
 }
 
 export interface FirmRecord {
@@ -285,6 +286,7 @@ export interface DiaryEventInput {
   sourceNote?: string;
   matterId?: string;
   assignedToMembershipId?: string;
+  confirmed?: boolean;
 }
 
 export interface DiaryEventUpdateInput {

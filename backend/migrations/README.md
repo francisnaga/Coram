@@ -73,13 +73,17 @@ Invitations can only be accepted by an account whose email is confirmed, so keep
 
 `008_calendar_feed_ownership.sql` limits each calendar feed to the member who created it, removes feeds that break that rule, and stops feeds for inactive firms. It also gives `anon` usage on the `chambers` schema so calendar apps can reach the feed function. Apply it wherever 007 has been applied.
 
+## 009 — Clerk diary and client registration
+
+`009_clerk_diary_and_clients.sql` lets clerks and administrators read the whole firm diary (matter files stay restricted), lets clerks register clients, and lets clerks add entries with no matter to a colleague's diary. It widens what staff can see, so apply it only if the firm wants that.
+
 ## Tests
 
 `tests/run.sh` applies every migration to an empty PostgreSQL database (with a minimal Supabase stand-in), then runs the isolation, workflow and invariant tests. Never run it against a real project.
 
 ## Validation status
 
-The migrations are authored but have not been applied to the shared WhatsApp AI Desk database. GitHub CI applies them to an ephemeral PostgreSQL test service and runs `tests/run.sh`. That test is useful but does not replace a Supabase staging-branch validation of PostgREST schema exposure, Auth integration and Storage behavior.
+001–008 have been applied to the shared project; 009 has not. GitHub CI applies them to an ephemeral PostgreSQL test service and runs `tests/run.sh`. That test is useful but does not replace a Supabase staging-branch validation of PostgREST schema exposure, Auth integration and Storage behavior.
 
 Do not use real client data until:
 - PostgreSQL migration tests pass.

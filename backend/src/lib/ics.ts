@@ -58,6 +58,10 @@ export function renderCalendarFeedIcs(events: IcsEventRow[], calendarName = 'Cor
       'Synced from Coram',
     ].filter(Boolean).join('\n\n');
     lines.push(`DESCRIPTION:${esc(details)}`);
+    // Phone reminders: the evening or day before, and an hour ahead of a timed entry.
+    for (const [trigger, when] of [['-P1D', 'Tomorrow'], ...(ev.all_day ? [] : [['-PT1H', 'In one hour']])]) {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${trigger}`, `DESCRIPTION:${esc(`${when}: ${ev.title.trim()}`)}`, 'END:VALARM');
+    }
     lines.push('END:VEVENT');
   }
 

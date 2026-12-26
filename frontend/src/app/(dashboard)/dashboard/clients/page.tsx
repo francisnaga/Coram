@@ -74,10 +74,10 @@ export default function ClientsPage() {
           initial={{ name: current?.name ?? '', contact_info: current?.contact_info ?? '' }}
           submitLabel={current ? 'Save changes' : 'Add client'}
           actions={current ? [{ label: current.archived_at ? 'Restore client' : 'Archive client', run: () => { setEditing(null); toggleArchive(current); } }] : undefined}
-          onSubmit={async (values) => {
+          onSubmit={async (values, confirmed) => {
             const data = { name: values.name!, contact_info: values.contact_info! };
             if (current) await clientsApi.update(current.id, data);
-            else await clientsApi.create(data);
+            else await clientsApi.create({ ...data, confirmed });
             await refresh();
             toast(current ? 'Client updated.' : 'Client added.');
           }}

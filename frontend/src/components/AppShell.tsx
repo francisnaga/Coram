@@ -183,7 +183,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border bg-background p-3 lg:flex">
         <Link href="/dashboard" className="px-2 py-1"><Brand /></Link>
         <Nav />
-        <div className="mt-auto"><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
       </aside>
       <div className="lg:pl-56">
         <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
@@ -213,7 +213,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </li>
             ))}
           </ul>
-          <div className="mt-4 border-t border-border pt-2"><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
         </Modal>
       )}
       {switcher && <Switcher onClose={() => setSwitcher(false)} />}

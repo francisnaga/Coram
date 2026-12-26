@@ -93,6 +93,12 @@ SELECT test.ok((SELECT completed_by = 'a0000000-0000-4000-8000-000000000003' FRO
 INSERT INTO test.ids VALUES ('ev', chambers.create_diary_event(test.id('firm'), 'hearing', 'Motion hearing', p_starts_at => now() + interval '7 days', p_location => 'Court 1', p_source_note => 'Cause list', p_matter_id => test.id('a')));
 SELECT test.become('a0000000-0000-4000-8000-000000000003');
 SELECT test.denied(format('SELECT chambers.verify_diary_event(%L, %L, ''seen'')', test.id('firm'), test.id('ev')), 'clerk verifies');
+-- 009: the clerk keeps the diary and registers clients, without opening matter files.
+SELECT test.ok((SELECT count(*) FROM chambers.diary_events WHERE id = test.id('ev')) = 1, 'clerk sees whole diary');
+SELECT test.ok((SELECT count(*) FROM chambers.matters WHERE id = test.id('a')) = 0, 'clerk still cannot open the matter');
+SELECT test.denied(format('SELECT chambers.update_diary_event(%L, %L, p_location => ''Moved'')', test.id('firm'), test.id('ev')), 'clerk edits restricted entry');
+SELECT chambers.create_diary_event(test.id('firm'), 'appointment', 'Client visit', p_starts_at => now() + interval '2 days', p_assigned_to_membership_id => test.id('m_principal'));
+INSERT INTO chambers.clients (firm_id, user_id, name) VALUES (test.id('firm'), 'a0000000-0000-4000-8000-000000000003', 'Walk-in Client');
 SELECT test.become('a0000000-0000-4000-8000-000000000001');
 SELECT chambers.verify_diary_event(test.id('firm'), test.id('ev'), 'Checked');
 SELECT chambers.update_diary_event(test.id('firm'), test.id('ev'), p_location => 'Court 9');

@@ -33,7 +33,7 @@ export default function AuthPage() {
       if (mode === 'signin') {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.push('/workspace');
+        router.push('/dashboard');
         router.refresh();
       } else if (mode === 'signup') {
         const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/workspace` } });

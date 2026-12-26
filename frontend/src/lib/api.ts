@@ -70,13 +70,7 @@ export const invitationsApi = {
 };
 export const clientsApi = {
   list: list<T.ClientRecord>('/clients'),
-  create: async (data: T.ClientInput) => {
-    const name = data.name.trim().toLowerCase();
-    const found = await list<T.ClientRecord>('/clients')({ search: data.name.trim() });
-    if (found.data.some((c) => c.name.trim().toLowerCase() === name)
-      && !window.confirm(`A client called “${data.name.trim()}” already exists.\n\nSave another?`)) throw new Error('Not saved.');
-    return post('/clients', data);
-  },
+  create: (data: T.ClientInput) => post('/clients', data),
   update: (id: string, data: Partial<T.ClientInput> & { archived?: boolean }) => patch(`/clients/${id}`, data),
 };
 export const mattersApi = {
@@ -100,27 +94,11 @@ export const tasksApi = {
 };
 export const diaryApi = {
   list: list<T.DiaryEventRecord>('/diary'),
-  // Every new entry, from the form or the Clerk, is checked for risky dates first.
-  create: async (data: T.DiaryEventInput) => {
-    const start = new Date(data.startsAt);
-    const day = 86_400_000;
-    const near = await list<T.DiaryEventRecord>('/diary')({
-      status: 'scheduled', from: new Date(start.getTime() - day).toISOString(), to: new Date(start.getTime() + day).toISOString(),
-    });
-    const sameTime = data.allDay ? [] : near.data.filter((e) => !e.all_day && new Date(e.starts_at).getTime() === start.getTime());
-    const copy = near.data.find((e) => e.title.trim().toLowerCase() === data.title.trim().toLowerCase()
-      && new Date(e.starts_at).toDateString() === start.toDateString());
-    const warnings = [
-      start.getTime() < Date.now() - day ? `This date has passed (${start.toLocaleDateString('en-GB', { dateStyle: 'long' })}).` : '',
-      copy ? `“${copy.title}” is already in the diary that day.` : '',
-      !copy && sameTime.length ? `“${sameTime[0].title}” is at the same time.` : '',
-    ].filter(Boolean);
-    if (warnings.length && !window.confirm(`${warnings.join('\n')}\n\nSave anyway?`)) throw new Error('Not saved.');
-    return post('/diary', data);
-  },
+  create: (data: T.DiaryEventInput) => post('/diary', data),
   update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),
   dispute: (id: string, disputeNote: string) => post(`/diary/${id}/dispute`, { disputeNote }),
+  adjourn: (id: string, data: { startsAt: string; allDay: boolean; outcome: string; confirmed?: boolean }) => post(`/diary/${id}/adjourn`, data),
   calendarFeed: get<{ token: string; rotatedAt: string }>('/diary/calendar-feed'),
   rotateCalendarFeed: async () => (await api.post<{ data: { token: string; rotatedAt: string } }>('/diary/calendar-feed/rotate')).data.data,
 };

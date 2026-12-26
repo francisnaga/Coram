@@ -49,7 +49,7 @@ export const createApp = () => {
     return cors({
       origin,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id', 'X-Google-Token'],
     })(req, res, next);
   });
 
@@ -74,6 +74,7 @@ export const createApp = () => {
   });
 
   const onError: ErrorRequestHandler = (error, req, res, _next) => {
+    if (error?.confirm === true) return void res.status(409).json({ error: error.message, confirm: true });
     const status = error instanceof HttpError ? error.status
       : typeof error?.status === 'number' && error.status < 500 ? error.status : 500;
     if (status >= 500) {

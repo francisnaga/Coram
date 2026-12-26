@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, ImageUp, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
+import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, FileAudio, ImageUp, Mail, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
 import { Mark } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
@@ -10,15 +10,16 @@ import { eventTypeLabels, isLegalDate } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Badge, Select, toOptions } from '@/components/ui/kit';
-import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, tasksApi, workItemsApi } from '@/lib/api';
+import { Badge, ConfirmDialog, Select, toOptions } from '@/components/ui/kit';
+import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, membersApi, readActiveFirm, tasksApi } from '@/lib/api';
 import { buildGoogleCalendarUrl, downloadIcs, type CalendarEventInput } from '@/lib/calendar';
-import { getErrorMessage } from '@/lib/errors';
+import { connectGoogle, disconnectGoogle, GOOGLE_CLIENT_ID, googleToken, loadGoogle } from '@/lib/google';
+import { getErrorMessage, needsConfirmation } from '@/lib/errors';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
-import type { DiaryEventType, MatterPriority, TaskStatus } from '@/types/api';
+import type { DiaryEventType, MatterPriority, MatterStatus, TaskStatus } from '@/types/api';
 
-type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'work_item' | 'update_task' | 'cancel_diary_event';
+type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'update_task' | 'cancel_diary_event' | 'reschedule_diary_event' | 'adjourn_diary_event' | 'complete_diary_event' | 'verify_diary_event' | 'update_matter' | 'add_party' | 'update_client' | 'archive_client' | 'invite_member';
 type Item = {
   id: string;
   kind: ActionKind;
@@ -40,13 +41,20 @@ type Item = {
   unsure?: string;
   quoteVerified?: boolean;
   savedId?: string;
-  previousStart?: string;
   /** Set on a card that changes something already saved: the record, and the row it replaces. */
   updates?: string;
   replaces?: string;
   draftRef?: string;
   error?: string;
   saving?: boolean;
+  confirmed?: boolean;
+  /** When the diary entry being changed is now set for. */
+  was?: string;
+  detail?: string;
+  /** Prepared from an email: never saved without a tap. */
+  review?: boolean;
+  /** What was there before, for Undo. */
+  before?: Record<string, string | null | undefined>;
 };
 
 type Entry = {
@@ -71,9 +79,17 @@ const kindLabels: Record<ActionKind, string> = {
   task: 'Task',
   client: 'New client',
   matter: 'New matter',
-  work_item: 'Work queue item',
+  complete_diary_event: 'Mark diary entry done',
+  verify_diary_event: 'Verify court date',
+  update_matter: 'Update matter',
+  add_party: 'Add party to matter',
+  update_client: 'Update client',
+  archive_client: 'Archive client',
+  invite_member: 'Invite staff',
   update_task: 'Update task',
-  cancel_diary_event: 'Cancel or move diary event',
+  cancel_diary_event: 'Cancel diary event',
+  reschedule_diary_event: 'Move diary entry',
+  adjourn_diary_event: 'Adjournment',
   ...eventTypeLabels,
 };
 
@@ -83,6 +99,33 @@ const taskStatuses: Record<TaskStatus, string> = {
   blocked: 'Blocked',
   completed: 'Completed',
   cancelled: 'Cancelled',
+};
+
+const DIARY_CHANGES: ActionKind[] = ['cancel_diary_event', 'reschedule_diary_event', 'adjourn_diary_event', 'complete_diary_event', 'verify_diary_event'];
+const AUTO_KINDS: ActionKind[] = ['task', 'appointment', 'meeting', 'follow_up'];
+/** Changes to people and files have no date of their own. */
+const NO_DATE: ActionKind[] = ['client', 'matter', 'update_matter', 'add_party', 'update_client', 'archive_client', 'invite_member', 'cancel_diary_event', 'complete_diary_event', 'verify_diary_event'];
+const isEntry = (kind: ActionKind) => Object.hasOwn(eventTypeLabels, kind);
+const canUndo = (x: Item) => x.kind === 'task' || isEntry(x.kind) || x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event'
+  || x.kind === 'archive_client' || (Boolean(x.before) && (x.kind === 'update_task' || x.kind === 'reschedule_diary_event' || x.kind === 'update_matter'));
+
+/** The open conversation survives moving between screens and reloading. */
+const sessionKey = () => `coram.clerk.${readActiveFirm() ?? ''}`;
+const readSession = (): { threadId: string | null; entries: Entry[]; items: Item[] } => {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(sessionKey()) ?? 'null');
+    if (saved && Array.isArray(saved.entries) && Array.isArray(saved.items)) return saved;
+  } catch { /* start fresh */ }
+  return { threadId: null, entries: [], items: [] };
+};
+
+const saveFile = (name: string, content: string) => {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 const AUTO_KEY = 'coram.autoSave';
@@ -108,9 +151,16 @@ export default function ClerkPage() {
   const refresh = useRefresh();
   const auto = useSyncExternalStore(subscribeAuto, readAuto, () => false);
 
-  const [items, setItems] = useState<Item[]>([]);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [restored] = useState(readSession);
+  const [items, setItems] = useState<Item[]>(() => restored.items.map((x) => ({ ...x, saving: false })));
+  const [entries, setEntries] = useState<Entry[]>(restored.entries);
+  const [transcript, setTranscript] = useState<{ name: string; text: string } | null>(null);
+  const [mail, setMail] = useState(() => Boolean(googleToken()));
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
+  const audioFile = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (GOOGLE_CLIENT_ID) void loadGoogle().catch(() => {}); }, []);
   const [text, setText] = useState('');
+  const newClient = useRef('');
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const box = composer.current;
@@ -124,7 +174,13 @@ export default function ClerkPage() {
   const [dictation, setDictation] = useState(false);
   const [dictating, setDictating] = useState<Speech | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [threadId, setThreadId] = useState<string | null>(null);
+  const [threadId, setThreadId] = useState<string | null>(restored.threadId);
+  useEffect(() => {
+    try {
+      const kept = entries.slice(-30).map((e) => ({ ...e, imageUrl: undefined }));
+      window.localStorage.setItem(sessionKey(), JSON.stringify({ threadId, entries: kept, items: items.slice(-30) }));
+    } catch { /* storage unavailable */ }
+  }, [threadId, entries, items]);
   const [threadsOpen, setThreadsOpen] = useState(false);
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
 
@@ -146,14 +202,10 @@ export default function ClerkPage() {
     setThreadId(null);
     setEntries([]);
     setItems([]);
+    setTranscript(null);
     setProblem(null);
     setThreadsOpen(false);
   };
-
-  useEffect(() => {
-    if (!threadId || !items.length) return;
-    try { localStorage.setItem(`coram-cards-${threadId}`, JSON.stringify(items)); } catch { /* storage full or blocked */ }
-  }, [threadId, items]);
 
   const openThread = async (id: string) => {
     setThreadsOpen(false);
@@ -169,9 +221,7 @@ export default function ClerkPage() {
         steps: Array.isArray(m.steps) ? m.steps : undefined,
         followUps: Array.isArray(m.follow_ups) ? m.follow_ups : undefined,
       })));
-      let kept: Item[] = [];
-      try { kept = JSON.parse(localStorage.getItem(`coram-cards-${thread.id}`) ?? '[]') as Item[]; } catch { /* no saved cards */ }
-      setItems(kept);
+      setItems([]);
       scrollEnd();
     } catch (error) {
       setProblem({ message: getErrorMessage(error) });
@@ -192,20 +242,32 @@ export default function ClerkPage() {
 
   const save = async (x: Item) => {
     const when = x.date ? fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone) : undefined;
-    const isDiary = x.kind !== 'task' && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'work_item' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event';
-    if (isDiary && !when) return edit(x.id, { error: 'Add a date first.' });
+    const moves = x.kind === 'reschedule_diary_event' || x.kind === 'adjourn_diary_event';
+    if ((isEntry(x.kind) || moves) && !when) return edit(x.id, { error: 'Add a date first.' });
     if (x.kind === 'update_task' && !x.taskId) return edit(x.id, { error: 'Select which task to update.' });
-    if (x.kind === 'cancel_diary_event' && !x.eventId) return edit(x.id, { error: 'Could not identify which event to cancel.' });
+    if (DIARY_CHANGES.includes(x.kind) && !x.eventId) return edit(x.id, { error: 'Could not tell which diary entry you mean. Name it and try again.' });
 
     edit(x.id, { saving: true, error: undefined });
     const title = x.title.trim().slice(0, 180);
+    let before: Item['before'];
     const done = (savedId: string) => {
-      setItems((all) => all.filter((y) => y.id !== x.replaces).map((y) => (y.id === x.id ? { ...y, saving: false, savedId } : y)));
+      setItems((all) => all.filter((y) => y.id !== x.replaces).map((y) => (y.id === x.id ? { ...y, saving: false, savedId, before } : y)));
       void refresh();
     };
 
     try {
-      let savedId = x.taskId ?? x.eventId ?? '';
+      let savedId = x.taskId ?? x.eventId ?? x.clientId ?? x.matterId ?? '';
+      // Remember how things were, so Undo can put them back.
+      if (x.kind === 'update_task' && x.taskId) {
+        const task = (await api.get<{ data: { status: string; priority: string; due_at: string | null; title: string } }>(`/tasks/${x.taskId}`)).data.data;
+        before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title };
+      } else if (x.kind === 'reschedule_diary_event') {
+        const event = (await api.get<{ data: { starts_at: string; all_day: boolean; location: string | null } }>(`/diary/${x.eventId}`)).data.data;
+        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location };
+      } else if (x.kind === 'update_matter') {
+        const matter = await mattersApi.get(x.matterId);
+        before = { status: matter.status, priority: matter.priority };
+      }
       if (x.updates) {
         if (x.kind === 'task') {
           await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined });
@@ -226,41 +288,51 @@ export default function ClerkPage() {
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.taskId!, {
           title: title || undefined,
-          priority: x.priority,
+          // "normal" is also the unset value, so it never overwrites a higher priority.
+          priority: x.priority === 'normal' ? undefined : x.priority,
           dueAt: when,
           status: (x.status as TaskStatus) || undefined,
           assignedToMembershipId: x.memberId || undefined,
         });
       } else if (x.kind === 'cancel_diary_event') {
-        await diaryApi.update(x.eventId!, x.date
-          ? { startsAt: fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone)! }
-          : { status: 'cancelled' });
-      } else if (x.kind === 'client') {
-        const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined });
+        await diaryApi.update(x.eventId!, { status: 'cancelled' });
+      } else if (x.kind === 'reschedule_diary_event') {
+        await diaryApi.update(x.eventId!, { startsAt: when!, allDay: !x.time, location: x.location || undefined });
+      } else if (x.kind === 'adjourn_diary_event') {
+        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: (x.source.trim().length > 2 ? x.source : 'Adjourned').slice(0, 1500) });
+      } else if (x.kind === 'complete_diary_event') {
+        await diaryApi.update(x.eventId!, { status: 'completed' });
+      } else if (x.kind === 'verify_diary_event') {
+        await diaryApi.verify(x.eventId!, `Confirmed with the Clerk: ${x.source}`.slice(0, 2000));
+      } else if (x.kind === 'update_matter') {
+        if (!x.matterId) throw new Error('Choose the matter first.');
+        await mattersApi.update(x.matterId, { status: (x.status || undefined) as MatterStatus | undefined, priority: x.status && x.priority === 'normal' ? undefined : x.priority });
+      } else if (x.kind === 'add_party') {
+        if (!x.matterId) throw new Error('Choose the matter first.');
+        const res = await mattersApi.addParty(x.matterId, { partyName: title, relationshipRole: x.detail?.trim() || 'party', partyType: 'individual', isPrimary: false, clientId: x.clientId || undefined });
         savedId = res.data.data.id;
-        // One new client and one new matter in the same request belong together.
-        const waiting = items.filter((m) => m.kind === 'matter' && !m.savedId && !m.clientId);
-        if (waiting.length === 1) edit(waiting[0]!.id, { clientId: savedId });
+      } else if (x.kind === 'update_client') {
+        if (!x.clientId) throw new Error('Name the client first.');
+        await clientsApi.update(x.clientId, { contact_info: x.contactInfo || undefined });
+      } else if (x.kind === 'archive_client') {
+        if (!x.clientId) throw new Error('Name the client first.');
+        await clientsApi.update(x.clientId, { archived: true });
+      } else if (x.kind === 'invite_member') {
+        const res = await membersApi.invite({ email: x.contactInfo ?? '', role: x.detail?.trim().toLowerCase() || 'lawyer' });
+        savedId = res.data.data.id;
+      } else if (x.kind === 'client') {
+        const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined, confirmed: x.confirmed });
+        savedId = res.data.data.id;
+        newClient.current = savedId;
       } else if (x.kind === 'matter') {
-        if (!x.clientId && items.some((c) => c.kind === 'client' && !c.savedId)) throw new Error('Approve the client card first, so the matter is linked to it.');
         const matterTypeId = x.matterTypeId || matterTypes[0]?.id;
         if (!matterTypeId) throw new Error('Create a matter type in settings first.');
         const res = await mattersApi.create({
           title,
           matterTypeId,
           priority: x.priority,
-          clientId: x.clientId || undefined,
+          clientId: x.clientId || newClient.current || undefined,
           description: x.source.slice(0, 2000),
-        });
-        savedId = res.data.data.id;
-      } else if (x.kind === 'work_item') {
-        const res = await workItemsApi.create({
-          title,
-          sourceType: 'other',
-          priority: x.priority,
-          matterId: x.matterId || undefined,
-          assignedToMembershipId: x.memberId || undefined,
-          description: x.source.slice(0, 5000),
         });
         savedId = res.data.data.id;
       } else {
@@ -275,22 +347,32 @@ export default function ClerkPage() {
           location: x.location || undefined,
           sourceType: 'other',
           sourceNote: x.source.slice(0, 2000),
+          confirmed: x.confirmed,
         });
         savedId = res.data.data.id;
       }
 
-      done(savedId);
+      done(savedId || x.id);
     } catch (error) {
-      edit(x.id, { saving: false, error: getErrorMessage(error) });
+      edit(x.id, { saving: false, error: getErrorMessage(error), confirmed: needsConfirmation(error) });
     }
   };
 
   const undo = async (x: Item) => {
-    if (!x.savedId || (x.kind !== 'task' && x.kind !== 'cancel_diary_event' && !eventTypeLabels[x.kind as DiaryEventType])) return;
+    if (!x.savedId || !canUndo(x)) return;
     edit(x.id, { saving: true, error: undefined });
     try {
-      if (x.kind === 'cancel_diary_event') {
-        await diaryApi.update(x.savedId, x.previousStart ? { startsAt: x.previousStart } : { status: 'scheduled' });
+      const was = x.before ?? {};
+      if (x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event') {
+        await diaryApi.update(x.savedId, { status: 'scheduled' });
+      } else if (x.kind === 'reschedule_diary_event') {
+        await diaryApi.update(x.savedId, { startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? undefined });
+      } else if (x.kind === 'update_task') {
+        await tasksApi.update(x.savedId, { title: was.title!, status: was.status as TaskStatus, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null });
+      } else if (x.kind === 'update_matter') {
+        await mattersApi.update(x.savedId, { status: was.status as MatterStatus, priority: was.priority as MatterPriority });
+      } else if (x.kind === 'archive_client') {
+        await clientsApi.update(x.savedId, { archived: false });
       } else {
         await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
       }
@@ -302,11 +384,12 @@ export default function ClerkPage() {
   };
 
   const read = async (note: string, image?: { mediaType: string; data: string }, previewUrl?: string) => {
-    const historyPayload = entries.slice(-10).map((e) => ({ role: e.role, text: e.text.slice(0, 1500) }));
+    const historyPayload = entries.slice(-10).map((e) => ({ role: e.role, text: e.text.slice(0, 4000) }));
     if (note.trim() || previewUrl) {
       setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text: note.trim() || 'Sent a photo', imageUrl: previewUrl }]);
       scrollEnd();
     }
+    if (!items.some((x) => !x.savedId && x.kind === 'matter')) newClient.current = '';
     setWorking(image ? 'Reading photo' : 'Thinking');
     setProblem(null);
 
@@ -322,7 +405,7 @@ export default function ClerkPage() {
         }
       }
       // Saved tasks and diary entries go too, so "add a location" changes them instead of adding a copy.
-      const cards = items.filter((x) => !x.savedId || x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType])).slice(-20);
+      const cards = items.filter((x) => !x.savedId || x.kind === 'task' || isEntry(x.kind)).slice(-20);
       const pending = cards.map((x, i) => ({ draftRef: `D${i + 1}`, kind: x.kind, title: x.title, date: x.date || undefined, time: x.time || undefined, priority: x.priority, location: x.location || undefined, saved: Boolean(x.savedId) }));
       const today = `${toLocalInput(new Date(), timezone)} (${new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: timezone })})`;
       const { data } = await api.post<{ reply?: string; steps?: string[]; followUps?: string[]; data: Omit<Item, 'id'>[] }>('/capture', {
@@ -333,7 +416,7 @@ export default function ClerkPage() {
         today,
         ...(activeThreadId ? { threadId: activeThreadId } : {}),
         ...(historyPayload.length ? { history: historyPayload } : {}),
-      });
+      }, { timeout: 70_000, headers: googleToken() ? { 'X-Google-Token': googleToken()! } : {} });
       // A reply about a waiting card replaces it in place, so corrections never stack up.
       const same = (a: { kind: string; title: string; date?: string }, b: { kind: string; title: string; date?: string }) =>
         a.kind === b.kind && a.title.trim().toLowerCase() === b.title.trim().toLowerCase() && (a.date ?? '') === (b.date ?? '');
@@ -373,11 +456,12 @@ export default function ClerkPage() {
       }
       setItems((all) => [...all.map((p) => byId.get(p.id) ?? p), ...found.filter((f) => !all.some((p) => p.id === f.id))]);
       setText('');
+      setTranscript(null);
       scrollEnd();
 
       if (readAuto() && found.length) {
         for (const x of found) {
-          const isSafe = !x.unsure && !isLegalDate(x.kind) && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event' && x.quoteVerified !== false;
+          const isSafe = !x.unsure && !x.review && AUTO_KINDS.includes(x.kind) && x.quoteVerified !== false;
           if (isSafe && (x.kind === 'task' || x.date)) await save(x);
         }
       }
@@ -405,6 +489,41 @@ export default function ClerkPage() {
         return setProblem({ message: 'Server voice transcription is off. Tap the microphone again for browser dictation.' });
       }
       setProblem({ message: getErrorMessage(error), retry: () => void transcribe(audio) });
+    }
+  };
+
+  const upload = async (file?: File) => {
+    if (!file) return;
+    setProblem(null);
+    const byExtension: Record<string, string> = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/mp4', mp3: 'audio/mpeg', mpeg: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', webm: 'audio/webm', flac: 'audio/flac' };
+    const type = byExtension[file.name.split('.').pop()?.toLowerCase() ?? ''];
+    if (!type) return setProblem({ message: 'Use an audio file: m4a, mp3, ogg, opus, wav or webm.' });
+    if (file.size > 4_000_000) return setProblem({ message: 'That file is over 4 MB (roughly 8 minutes of a phone recording). Trim it or send it in parts.' });
+    setWorking(`Transcribing ${file.name}`);
+    try {
+      const { data } = await api.post<{ data: { text: string } }>('/capture/transcribe', file, { headers: { 'Content-Type': type }, timeout: 70_000 });
+      if (!data.data.text) setProblem({ message: 'No speech heard in that file.' });
+      else setTranscript({ name: file.name.replace(/\.[^.]+$/, ''), text: data.data.text });
+      scrollEnd();
+    } catch (error) {
+      setProblem({ message: getErrorMessage(error), retry: () => void upload(file) });
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const gmail = async () => {
+    setAttachOpen(false);
+    setProblem(null);
+    if (mail) {
+      disconnectGoogle();
+      return setMail(false);
+    }
+    try {
+      await connectGoogle();
+      setMail(true);
+    } catch (error) {
+      setProblem({ message: getErrorMessage(error) });
     }
   };
 
@@ -494,13 +613,14 @@ export default function ClerkPage() {
         <div className="flex min-h-[55dvh] flex-col justify-end gap-6">
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
             <Mark className="h-10 w-10 text-primary" />
-            <p className="text-xl font-semibold tracking-tight">What should I record?</p>
+            <p className="text-xl font-semibold tracking-tight">What can I do for you?</p>
           </div>
           <div className="divide-y divide-border">
             {[
-              'Add court hearing next Friday at 9am',
-              'Put client call on my calendar tomorrow at 2pm',
-              'What is coming up on my diary this week?',
+              'Brief me on today',
+              'What is overdue?',
+              'What is in court this week?',
+              ...(mail ? ['Check my email for court dates'] : []),
             ].map((prompt) => (
               <button
                 key={prompt}
@@ -543,7 +663,13 @@ export default function ClerkPage() {
                 )}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
-                <p>{e.text}</p>
+                <p className="whitespace-pre-wrap break-words">{e.text}</p>
+                {e.role === 'clerk' && e.text.length > 400 && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(e.text)}>Copy</Button>
+                    <Button size="sm" variant="ghost" onClick={() => saveFile('coram-draft.txt', e.text)}>Download</Button>
+                  </div>
+                )}
                 {e.role === 'clerk' && isLatest && e.followUps && e.followUps.length > 0 && !working && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {e.followUps.map((chip) => (
@@ -589,7 +715,7 @@ export default function ClerkPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void deleteThread(t.id)}
+                      onClick={() => { setThreadsOpen(false); setDeleting(t); }}
                       aria-label={`Delete ${t.title}`}
                       className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
                     >
@@ -601,6 +727,23 @@ export default function ClerkPage() {
             )}
           </div>
         </Modal>
+      )}
+
+      {deleting && (
+        <ConfirmDialog confirmation={{ title: 'Delete this conversation?', body: deleting.title, label: 'Delete', run: () => deleteThread(deleting.id) }} onClose={() => setDeleting(null)} />
+      )}
+
+      {transcript && (
+        <article className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <p className="text-sm font-semibold">Transcript of {transcript.name}</p>
+          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{transcript.text}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void read(transcript.text.slice(0, 20_000))}>Act on it</Button>
+            <Button size="sm" variant="outline" onClick={() => saveFile(`${transcript.name}.txt`, transcript.text)}>Download</Button>
+            <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(transcript.text)}>Copy</Button>
+            <Button size="sm" variant="ghost" onClick={() => setTranscript(null)}>Close</Button>
+          </div>
+        </article>
       )}
 
       {/* Live status / errors */}
@@ -629,11 +772,12 @@ export default function ClerkPage() {
                 </div>
 
                 {x.unsure && <p className="text-sm text-warning">{x.unsure}</p>}
+                {x.was && <p className="text-xs text-muted-foreground">Currently {x.was}</p>}
 
                 {isExpanded ? (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <Input className="sm:col-span-2" aria-label="Title" value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
-                    {(x.kind !== 'client' && x.kind !== 'matter') && (
+                    <Input className="sm:col-span-2" aria-label="Title" readOnly={Boolean(x.was)} value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
+                    {!NO_DATE.includes(x.kind) && (
                       <>
                         <label className="block min-w-0 space-y-1 text-xs text-muted-foreground">
                           Date
@@ -643,16 +787,16 @@ export default function ClerkPage() {
                           Time
                           <Input type="time" className="text-foreground" value={x.time ?? ''} onChange={(e) => edit(x.id, { time: e.target.value })} />
                         </label>
-                        {x.kind !== 'task' && Boolean(eventTypeLabels[x.kind as DiaryEventType]) && (
+                        {isEntry(x.kind) && (
                           <Input className="sm:col-span-2" aria-label="Location" placeholder="Location" value={x.location ?? ''} onChange={(e) => edit(x.id, { location: e.target.value })} />
                         )}
-                        {(!x.updates || x.kind === 'task') && (
+                        {((!x.updates && !x.was) || x.kind === 'task') && (
                           <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
                             <option value="">Me</option>
                             {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
                           </Select>
                         )}
-                        {!x.updates && (
+                        {!x.updates && !x.was && (
                           <Select aria-label="Matter" value={x.matterId} onChange={(e) => edit(x.id, { matterId: e.target.value })}>
                             <option value="">No matter</option>
                             {matters.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
@@ -666,7 +810,10 @@ export default function ClerkPage() {
                         {toOptions(taskStatuses).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </Select>
                     )}
-                    {x.kind === 'client' && (
+                    {(x.kind === 'add_party' || x.kind === 'invite_member') && (
+                      <Input className="sm:col-span-2" aria-label="Role" placeholder="Role" value={x.detail ?? ''} onChange={(e) => edit(x.id, { detail: e.target.value })} />
+                    )}
+                    {(x.kind === 'client' || x.kind === 'update_client' || x.kind === 'invite_member') && (
                       <Input className="sm:col-span-2" aria-label="Contact info" placeholder="Phone or email" value={x.contactInfo ?? ''} onChange={(e) => edit(x.id, { contactInfo: e.target.value })} />
                     )}
                   </div>
@@ -677,7 +824,9 @@ export default function ClerkPage() {
                       {[
                         x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null,
                         x.location,
-                        x.memberId ? name(x.memberId) : null,
+                        x.memberId && !NO_DATE.includes(x.kind) ? name(x.memberId) : null,
+                        x.detail,
+                        x.kind === 'invite_member' || x.kind === 'update_client' ? x.contactInfo : null,
                         matters.find((m) => m.value === x.matterId)?.label,
                       ].filter(Boolean).join(', ') || x.reason || 'Ready to save'}
                     </p>
@@ -688,15 +837,15 @@ export default function ClerkPage() {
                   <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">“{x.source}”</p>
                 )}
 
-                {x.kind === 'update_task' && x.status && (
-                  <p className="text-sm font-medium">Status will change to {taskStatuses[x.status as TaskStatus] ?? x.status}</p>
+                {(x.kind === 'update_task' || x.kind === 'update_matter') && x.status && (
+                  <p className="text-sm font-medium">Status will change to {taskStatuses[x.status as TaskStatus] ?? x.status.replace('_', ' ')}</p>
                 )}
 
                 {x.error && <p role="alert" className="text-xs text-destructive">{x.error}</p>}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button size="sm" variant={waiting.length > 1 ? 'outline' : 'default'} onClick={() => void save(x)} disabled={x.saving || x.title.trim().length < 2}>
-                    {x.saving ? 'Saving…' : 'Approve'}
+                    {x.saving ? 'Saving…' : x.confirmed ? 'Save anyway' : 'Approve'}
                   </Button>
                   {!x.unsure && (
                     <Button size="sm" variant="outline" onClick={() => setEditing(editing === x.id ? '' : x.id)}>
@@ -709,7 +858,7 @@ export default function ClerkPage() {
             );
           })}
           {waiting.length > 1 && (
-            <Button className="w-full" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting) await save(x); }}>
+            <Button className="w-full" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting.filter((y) => y.kind !== 'verify_diary_event')) await save(x); }}>
               Approve all
             </Button>
           )}
@@ -720,7 +869,7 @@ export default function ClerkPage() {
       {done.length > 0 && (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
           {done.map((x) => {
-            const calEvent: CalendarEventInput | null = x.date && (x.kind === 'task' || Boolean(eventTypeLabels[x.kind as DiaryEventType]))
+            const calEvent: CalendarEventInput | null = x.date && (x.kind === 'task' || isEntry(x.kind))
               ? {
                   id: x.savedId,
                   title: x.title,
@@ -762,7 +911,7 @@ export default function ClerkPage() {
                       )}
                     </>
                   )}
-                  {(x.kind === 'task' || x.kind === 'cancel_diary_event' || Boolean(eventTypeLabels[x.kind as DiaryEventType])) && (
+                  {canUndo(x) && (
                     <Button variant="ghost" size="sm" disabled={x.saving} onClick={() => void undo(x)}>
                       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Undo
@@ -775,13 +924,14 @@ export default function ClerkPage() {
         </ul>
       )}
 
-      <div ref={bottom} />
+      <div ref={bottom} className="scroll-mb-56" />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
       <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
         <div className="pointer-events-auto relative mx-auto max-w-2xl">
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={audioFile} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.webm" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
 
           {attachOpen && (
             <div className="absolute bottom-14 left-0 flex flex-col gap-1 rounded-2xl border border-border bg-card/95 p-1.5 shadow-xl backdrop-blur-xl">
@@ -803,6 +953,21 @@ export default function ClerkPage() {
                 <ImageUp className="h-4 w-4 text-muted-foreground" />
                 Upload photo
               </button>
+              <button
+                type="button"
+                onClick={() => { setAttachOpen(false); audioFile.current?.click(); }}
+                disabled={busy}
+                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
+              >
+                <FileAudio className="h-4 w-4 text-muted-foreground" />
+                Upload audio
+              </button>
+              {GOOGLE_CLIENT_ID && (
+                <button type="button" onClick={() => void gmail()} className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
+                  {mail ? 'Disconnect Gmail' : 'Connect Gmail'}
+                </button>
+              )}
             </div>
           )}
 

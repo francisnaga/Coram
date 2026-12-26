@@ -5,7 +5,7 @@ import { Button } from './button';
 import { Modal } from './dialog';
 import { Input } from './input';
 import { Textarea } from './textarea';
-import { getErrorMessage } from '@/lib/errors';
+import { getErrorMessage, needsConfirmation } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
@@ -102,7 +102,8 @@ type FormDialogProps = {
   submitLabel: string;
   /** Other things that can be done with this record, under the form. */
   actions?: { label: string; run: () => void }[];
-  onSubmit: (values: FormValues) => Promise<unknown>;
+  /** `confirmed` is true when the user submits again after a warning. */
+  onSubmit: (values: FormValues, confirmed: boolean) => Promise<unknown>;
   onClose: () => void;
 };
 
@@ -111,16 +112,18 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
   const [values, setValues] = useState<FormValues>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [warned, setWarned] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      await onSubmit(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()])));
+      await onSubmit(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()])), warned);
       onClose();
     } catch (failure) {
       setError(getErrorMessage(failure));
+      setWarned(needsConfirmation(failure));
       setBusy(false);
     }
   };
@@ -167,7 +170,7 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
         {error && <p role="alert" className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
+          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : warned ? 'Save anyway' : submitLabel}</Button>
           {actions?.map((action) => <Button key={action.label} type="button" variant="ghost" className="sm:mr-auto sm:order-first" onClick={action.run} disabled={busy}>{action.label}</Button>)}
         </div>
       </form>
