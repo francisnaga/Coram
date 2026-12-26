@@ -267,6 +267,7 @@ const resolve = (
     ...(existingTask ? { taskId: existingTask.id } : {}),
     // Always show the entry that will actually change, whatever the model called it.
     ...(existingEvent && changesEntry ? { eventId: existingEvent.id, title: existingEvent.title, was: lagos(existingEvent.starts_at) } : {}),
+    ...(x.kind === 'update_task' && existingTask && x.title.trim().length < 2 ? { title: existingTask.title } : {}),
     ...(x.kind === 'update_matter' && matter ? { title: matter.title } : {}),
     ...((x.kind === 'update_client' || x.kind === 'archive_client') && client ? { title: client.name } : {}),
     ...(matterType ? { matterTypeId: matterType.id } : {}),

@@ -27,11 +27,23 @@ export const writeActiveFirm = (id: string | null) => {
 
 export const api = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL || '/api', timeout: 30_000 });
 
+// A count of requests in flight, so the app can always show that something is happening.
+let inFlight = 0;
+const watchers = new Set<() => void>();
+const track = (change: number) => { inFlight = Math.max(0, inFlight + change); watchers.forEach((w) => w()); };
+export const subscribeBusy = (onChange: () => void) => { watchers.add(onChange); return () => { watchers.delete(onChange); }; };
+export const isBusy = () => inFlight > 0;
+api.interceptors.response.use(
+  (response) => { track(-1); return response; },
+  (error) => { track(-1); return Promise.reject(error); },
+);
+
 api.interceptors.request.use(async (config) => {
   const { data: { session } } = await createClient().auth.getSession();
   if (session?.access_token) config.headers.Authorization = `Bearer ${session.access_token}`;
   const firmId = readActiveFirm();
   if (firmId) config.headers['X-Firm-Id'] = firmId;
+  track(1);
   return config;
 });
 

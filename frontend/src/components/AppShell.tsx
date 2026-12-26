@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, ClipboardList, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
 import { Brand } from './Brand';
+import { ScreenSkeleton } from './Skeleton';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
-import { Failed, Select } from './ui/kit';
+import { ConfirmDialog, Failed, Select, type Confirmation } from './ui/kit';
 import { firmsApi, readActiveFirm, subscribeActiveFirm, writeActiveFirm } from '@/lib/api';
 import { createClient } from '@/lib/supabase';
 import { roleLabels, useMatterOptions, WorkspaceContext } from '@/lib/workspace';
@@ -20,7 +21,6 @@ const navigation = [
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
-  { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
@@ -133,6 +133,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const selected = useSyncExternalStore(subscribeActiveFirm, readActiveFirm, () => undefined);
   const [menu, setMenu] = useState(false);
   const [switcher, setSwitcher] = useState(false);
+  const [leaving, setLeaving] = useState<Confirmation | null>(null);
 
   const list = firms.data;
   const firm = list?.find((item) => item.id === selected) ?? (list?.length === 1 ? list[0] : undefined);
@@ -159,6 +160,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const askSignOut = () => {
+    setMenu(false);
+    setLeaving({ title: 'Sign out?', body: 'You will need your email and password to get back in.', label: 'Sign out', run: signOut });
+  };
+
   const signOut = async () => {
     await createClient().auth.signOut();
     writeActiveFirm(null);
@@ -175,7 +181,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   if (firms.isError) return <main className="mx-auto max-w-md py-20"><Failed error={firms.error} retry={() => void firms.refetch()} /></main>;
-  if (!firm || firm.id !== selected || !list) return <p role="status" className="p-8 text-sm text-muted-foreground">Opening workspace…</p>;
+  if (!firm || firm.id !== selected || !list) {
+    return (
+      <div className="lg:pl-56">
+        <header className="flex h-12 items-center border-b border-border px-4 sm:px-6"><Brand /></header>
+        <main className="mx-auto max-w-5xl px-4 pt-6 sm:px-6"><ScreenSkeleton /></main>
+      </div>
+    );
+  }
 
   return (
     <WorkspaceContext.Provider value={{ firm, firms: list }}>
@@ -183,7 +196,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border bg-background p-3 lg:flex">
         <Link href="/dashboard" className="px-2 py-1"><Brand /></Link>
         <Nav />
-        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
       </aside>
       <div className="lg:pl-56">
         <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
@@ -213,10 +226,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </li>
             ))}
           </ul>
-          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
         </Modal>
       )}
       {switcher && <Switcher onClose={() => setSwitcher(false)} />}
+      <ConfirmDialog confirmation={leaving} onClose={() => setLeaving(null)} />
     </WorkspaceContext.Provider>
   );
 }

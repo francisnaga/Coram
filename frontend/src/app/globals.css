@@ -118,3 +118,14 @@ input::-webkit-date-and-time-value {
 .sheet-shade { animation: shade-in 0.2s ease-out; }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes shade-in { from { opacity: 0; } }
+
+/* Every tap answers at once. */
+@layer base {
+  button:not(:disabled):active, a[href]:active { opacity: 0.7; transform: scale(0.98); }
+}
+.busybar { animation: busy 1.2s ease-in-out infinite; transform-origin: left; }
+@keyframes busy {
+  0% { transform: translateX(0) scaleX(0.1); }
+  50% { transform: translateX(30%) scaleX(0.5); }
+  100% { transform: translateX(100%) scaleX(0.1); }
+}

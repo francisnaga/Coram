@@ -39,17 +39,17 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
     ...(!event && !matterId ? [{ name: 'matterId', label: 'Matter', type: 'select' as const, hint: 'Optional. Link to a matter when ready.', options: [{ value: '', label: 'No matter' }, ...(matters.data ?? [])] }] : []),
     { name: 'allDay', label: 'All day', type: 'checkbox' },
     { name: 'startDate', label: 'Date', type: 'date', required: true, show: (values) => !timed(values) },
-    { name: 'endDate', label: 'End date', type: 'date', show: (values) => !timed(values) },
+    { more: true, name: 'endDate', label: 'End date', type: 'date', show: (values) => !timed(values) },
     { name: 'startsAt', label: 'Starts', type: 'datetime-local', required: true, show: timed, hint: `Times are in ${zone}.` },
-    { name: 'endsAt', label: 'Ends', type: 'datetime-local', show: timed },
+    { more: true, name: 'endsAt', label: 'Ends', type: 'datetime-local', show: timed },
     { name: 'location', label: 'Location', maxLength: 240, placeholder: 'Courtroom, office or address' },
     ...(!event ? [
-      { name: 'sourceType', label: 'Source', type: 'select' as const, required: true, options: toOptions(sourceLabels) },
+      { more: true, name: 'sourceType', label: 'Source', type: 'select' as const, required: true, options: toOptions(sourceLabels) },
       { name: 'assignee', label: 'Responsible', type: 'select' as const, required: true, options: members.optionsWith(null, membershipId) },
     ] : []),
-    { name: 'sourceReference', label: 'Source reference', maxLength: 240 },
+    { more: true, name: 'sourceReference', label: 'Source reference', maxLength: 240 },
     { name: 'sourceNote', label: 'Source note', type: 'textarea', maxLength: 2000, placeholder: 'Where did this date come from?', hint: 'Required for hearings and filing deadlines.' },
-    { name: 'description', label: 'Description', type: 'textarea', maxLength: 5000 },
+    { more: true, name: 'description', label: 'Description', type: 'textarea', maxLength: 5000 },
   ];
 
   const start = toLocalInput(event?.starts_at, zone);

@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
+import { BusyBar } from './BusyBar';
 import { ToastProvider } from './ui/toast';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
@@ -11,6 +12,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>{children}</ToastProvider>
+      <BusyBar />
     </QueryClientProvider>
   );
 }

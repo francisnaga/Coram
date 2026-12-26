@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Mic } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { TaskList } from '@/components/records/tasks';
 import { EventList } from '@/components/records/diary';
@@ -43,7 +43,7 @@ export default function OverviewPage() {
   const to = fromLocalInput(`${today}T23:59`, timezone);
 
   const todays = useQuery({ queryKey: ['diary', 'today', today], queryFn: () => diaryApi.list({ from, to, status: 'scheduled' }) });
-  const unverified = useQuery({ queryKey: ['diary', 'unverified'], queryFn: () => diaryApi.list({ verificationStatus: 'unverified', status: 'scheduled', limit: 5 }) });
+  const unverified = useQuery({ queryKey: ['diary', 'unverified'], queryFn: () => diaryApi.list({ from, verificationStatus: 'unverified', status: 'scheduled', limit: 5 }) });
   const overdue = useQuery({ queryKey: ['tasks', 'overdue'], queryFn: () => tasksApi.list({ due: 'overdue', limit: 5 }) });
   const todayRows = (todays.data as unknown as { data?: { id: string }[] } | { id: string }[] | undefined);
   const todayIds = new Set((Array.isArray(todayRows) ? todayRows : todayRows?.data ?? []).map((row) => row.id));
@@ -52,6 +52,10 @@ export default function OverviewPage() {
   return (
     <>
       <PageHeader title="Today" />
+      <Link href="/dashboard/capture" className="flex items-center gap-3 rounded-full border border-border bg-card px-4 py-3 text-sm text-muted-foreground hover:bg-muted">
+        <Mic className="h-5 w-5 text-primary" aria-hidden="true" />
+        Tell the Clerk, or ask it anything
+      </Link>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section title="Court diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">
           {(rows) => <EventList events={rows} days={false} />}
@@ -62,7 +66,7 @@ export default function OverviewPage() {
         <Section title="Unverified dates" href="/dashboard/diary" query={unverified} empty="No other unverified dates">
           {(rows) => rows.every((row) => todayIds.has(row.id)) ? <p className="p-4 text-sm text-muted-foreground">Today’s dates are in the court diary above.</p> : <EventList events={rows.filter((row) => !todayIds.has(row.id))} />}
         </Section>
-        <Section title="Work queue" href="/dashboard/work-queue" query={queue} empty="" hideIfEmpty>
+        <Section title="Incoming" href="/dashboard/work-queue" query={queue} empty="" hideIfEmpty>
           {(rows) => (
             <ul className="divide-y divide-border">
               {rows.map((item) => (
