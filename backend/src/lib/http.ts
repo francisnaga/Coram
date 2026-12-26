@@ -14,7 +14,8 @@ export type DatabaseError = { code?: string; message?: string };
 /** Map a Postgres/PostgREST error to a safe HTTP error. Raw messages are only forwarded for our own RPC validation errors. */
 export const toHttpError = (error: DatabaseError): HttpError => {
   switch (error.code) {
-    case '42501': return new HttpError(403, 'You are not authorised to perform this action.');
+    case '42501': return new HttpError(403, /^(Assignee must|You do not have work access|Only a principal)/.test(error.message ?? '')
+      ? String(error.message) : 'You are not authorised to perform this action.');
     case '22023': return new HttpError(400, error.message || 'The request is invalid.');
     case '22P02':
     case '23514': return new HttpError(400, 'The request is invalid.');
