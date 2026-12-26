@@ -21,7 +21,7 @@ export default function ClientsPage() {
   const term = useDeferredValue(search.trim());
   const list = useList(['clients'], clientsApi.list, { search: term || undefined, archived: archived || undefined });
   const current = editing && editing !== 'new' ? editing : null;
-  const canAdd = role === 'principal' || role === 'lawyer' || role === 'administrator';
+  const canAdd = role === 'principal' || role === 'lawyer' || role === 'administrator' || role === 'clerk';
 
   const toggleArchive = (client: ClientRecord) => {
     const archive = !client.archived_at;

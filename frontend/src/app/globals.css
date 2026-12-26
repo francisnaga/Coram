@@ -40,13 +40,13 @@
   --foreground: #141413;
   --muted: #f1efe8;
   --muted-foreground: #66635a;
-  --primary: #b85634;
+  --primary: #1d4ed8;
   --primary-foreground: #ffffff;
-  --brass: #b85634;
-  --ribbon: #b85634;
+  --brass: #1d4ed8;
+  --ribbon: #1d4ed8;
   --border: #e4e0d5;
   --input: #d7d2c5;
-  --ring: #b85634;
+  --ring: #1d4ed8;
   --destructive: #a62b21;
   --warning: #8a4b08;
   --success: #1e6a47;
@@ -59,13 +59,13 @@
     --foreground: #efede8;
     --muted: #252522;
     --muted-foreground: #98958c;
-    --primary: #c96844;
+    --primary: #60a5fa;
     --primary-foreground: #141413;
-    --brass: #d48262;
-    --ribbon: #c96844;
+    --brass: #7ab3ff;
+    --ribbon: #60a5fa;
     --border: #2e2e2a;
     --input: #3b3b36;
-    --ring: #c96844;
+    --ring: #60a5fa;
     --destructive: #f1948b;
     --warning: #ebb463;
     --success: #79cc9d;
@@ -83,7 +83,7 @@
   }
 }
 
-.shimmer { color: transparent; background: linear-gradient(90deg, #8a8780 35%, currentcolor 50%, #8a8780 65%); background: linear-gradient(90deg, #77746d 35%, #c96846 50%, #77746d 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
+.shimmer { color: transparent; background: linear-gradient(90deg, #8a8780 35%, currentcolor 50%, #8a8780 65%); background: linear-gradient(90deg, #77746d 35%, #3b82f6 50%, #77746d 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: inherit; background: none; } }
 
