@@ -157,7 +157,7 @@ test('docproof flags ungrounded quotes and Inkto [?] markers', async () => {
   const res = await callCapture({ text: 'Okafor v. Bello adjourned to 12 Jan 2027.', today: '2026-12-25' }, 'good');
   assert.equal(res.status, 200);
   const payload = await res.json() as { reply?: string; data: Record<string, unknown>[] };
-  assert.equal(payload.reply, 'Found one item.');
+  assert.match(payload.reply ?? '', /^Ready for you to approve\. Nothing is saved until a card shows a tick\./);
   assert.equal(payload.data[0]?.quoteVerified, false);
   assert.match(String(payload.data[0]?.unsure), /did not match text verbatim/);
 });
@@ -208,7 +208,7 @@ test('capture falls back to GEMINI_API_KEY when ANTHROPIC_API_KEY is unset', asy
   assert.equal(res.status, 200);
   assert.equal(seenHeader, 'gemini-test-key');
   const payload = await res.json() as { reply?: string; data: Record<string, unknown>[] };
-  assert.equal(payload.reply, 'Added hearing to review.');
+  assert.match(payload.reply ?? '', /^Ready for you to approve\. Nothing is saved until a card shows a tick\./);
   assert.equal(payload.data[0]?.quoteVerified, true);
   delete process.env.GEMINI_API_KEY;
 });

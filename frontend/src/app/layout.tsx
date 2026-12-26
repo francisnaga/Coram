@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter } from 'next/font/google';
 import './globals.css';
 import Providers from '@/components/Providers';
+
+// Only downloaded where the system font is not San Francisco.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', preload: false });
 
 export const metadata: Metadata = {
   title: { default: 'Coram', template: '%s · Coram' },
@@ -21,7 +25,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={inter.variable}>
       <body>
         <Providers>{children}</Providers>
       </body>

@@ -115,6 +115,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
   const [editing, setEditing] = useState<DiaryEventRecord | null>(null);
   const [review, setReview] = useState<{ event: DiaryEventRecord; mode: 'verify' | 'dispute' } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [adjourning, setAdjourning] = useState<DiaryEventRecord | null>(null);
 
   // These only decide which buttons to show; the database enforces the rules.
   const canManage = (event: DiaryEventRecord) => event.matter_id
@@ -205,6 +206,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
             )}
             {canManage(open) && open.status === 'scheduled' && (
               <>
+                {open.event_type === 'hearing' && <Button variant="outline" className="col-span-2" onClick={() => then(() => setAdjourning(open))}>Adjourn</Button>}
                 <Button variant="outline" onClick={() => then(() => setEditing(open))}>Edit</Button>
                 <Button variant="outline" onClick={() => then(() => setStatus(open, 'completed'))}>Mark completed</Button>
                 {canVerify(open) && open.verification_status !== 'disputed' && <Button variant="outline" onClick={() => then(() => setReview({ event: open, mode: 'dispute' }))}>Dispute date</Button>}
@@ -216,6 +218,30 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
       )}
 
       {editing && <DiaryDialog event={editing} onClose={() => setEditing(null)} />}
+      {adjourning && (
+        <FormDialog
+          title="Adjourn hearing"
+          description={`${adjourning.title}, ${formatDateTime(adjourning.starts_at, adjourning.timezone)}`}
+          fields={[
+            { name: 'outcome', label: 'What happened today?', type: 'textarea', required: true, minLength: 3, maxLength: 1000 },
+            { name: 'next', label: 'Next date and time', type: 'datetime-local', required: true },
+          ]}
+          initial={{ outcome: '', next: '' }}
+          submitLabel="Save next date"
+          onSubmit={async (values) => {
+            const record = `Adjourned from ${formatDate(adjourning.starts_at, adjourning.timezone)}: ${values.outcome}`;
+            // The new date is saved first, so a failure never leaves the matter without one.
+            await diaryApi.create({
+              eventType: 'hearing', title: adjourning.title, startsAt: fromLocalInput(values.next!, adjourning.timezone)!, allDay: false,
+              timezone: adjourning.timezone, location: adjourning.location || undefined, matterId: adjourning.matter_id || undefined,
+              assignedToMembershipId: adjourning.assigned_to_membership_id, sourceType: 'other', sourceNote: record,
+            });
+            await diaryApi.update(adjourning.id, { status: 'completed', description: [adjourning.description, record].filter(Boolean).join('\n') });
+            await refresh();
+          }}
+          onClose={() => setAdjourning(null)}
+        />
+      )}
       {review && (
         <FormDialog
           title={review.mode === 'verify' ? 'Verify date' : 'Dispute date'}
