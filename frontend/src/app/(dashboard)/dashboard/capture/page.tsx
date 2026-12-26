@@ -40,6 +40,7 @@ type Item = {
   unsure?: string;
   quoteVerified?: boolean;
   savedId?: string;
+  previousStart?: string;
   /** Set on a card that changes something already saved: the record, and the row it replaces. */
   updates?: string;
   replaces?: string;
@@ -72,7 +73,7 @@ const kindLabels: Record<ActionKind, string> = {
   matter: 'New matter',
   work_item: 'Work queue item',
   update_task: 'Update task',
-  cancel_diary_event: 'Cancel diary event',
+  cancel_diary_event: 'Cancel or move diary event',
   ...eventTypeLabels,
 };
 
@@ -149,6 +150,11 @@ export default function ClerkPage() {
     setThreadsOpen(false);
   };
 
+  useEffect(() => {
+    if (!threadId || !items.length) return;
+    try { localStorage.setItem(`coram-cards-${threadId}`, JSON.stringify(items)); } catch { /* storage full or blocked */ }
+  }, [threadId, items]);
+
   const openThread = async (id: string) => {
     setThreadsOpen(false);
     setWorking('Loading conversation');
@@ -163,7 +169,9 @@ export default function ClerkPage() {
         steps: Array.isArray(m.steps) ? m.steps : undefined,
         followUps: Array.isArray(m.follow_ups) ? m.follow_ups : undefined,
       })));
-      setItems([]);
+      let kept: Item[] = [];
+      try { kept = JSON.parse(localStorage.getItem(`coram-cards-${thread.id}`) ?? '[]') as Item[]; } catch { /* no saved cards */ }
+      setItems(kept);
       scrollEnd();
     } catch (error) {
       setProblem({ message: getErrorMessage(error) });
@@ -224,11 +232,17 @@ export default function ClerkPage() {
           assignedToMembershipId: x.memberId || undefined,
         });
       } else if (x.kind === 'cancel_diary_event') {
-        await diaryApi.update(x.eventId!, { status: 'cancelled' });
+        await diaryApi.update(x.eventId!, x.date
+          ? { startsAt: fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone)! }
+          : { status: 'cancelled' });
       } else if (x.kind === 'client') {
         const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined });
         savedId = res.data.data.id;
+        // One new client and one new matter in the same request belong together.
+        const waiting = items.filter((m) => m.kind === 'matter' && !m.savedId && !m.clientId);
+        if (waiting.length === 1) edit(waiting[0]!.id, { clientId: savedId });
       } else if (x.kind === 'matter') {
+        if (!x.clientId && items.some((c) => c.kind === 'client' && !c.savedId)) throw new Error('Approve the client card first, so the matter is linked to it.');
         const matterTypeId = x.matterTypeId || matterTypes[0]?.id;
         if (!matterTypeId) throw new Error('Create a matter type in settings first.');
         const res = await mattersApi.create({
@@ -276,7 +290,7 @@ export default function ClerkPage() {
     edit(x.id, { saving: true, error: undefined });
     try {
       if (x.kind === 'cancel_diary_event') {
-        await diaryApi.update(x.savedId, { status: 'scheduled' });
+        await diaryApi.update(x.savedId, x.previousStart ? { startsAt: x.previousStart } : { status: 'scheduled' });
       } else {
         await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
       }
