@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAuthenticated && url.pathname === '/auth') {
-    return NextResponse.redirect(new URL('/workspace', request.url));
+    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   return response;
