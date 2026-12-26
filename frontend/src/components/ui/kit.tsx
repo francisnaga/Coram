@@ -95,6 +95,8 @@ export type Field = {
   placeholder?: string;
   hint?: string;
   show?: (values: FormValues) => boolean;
+  /** Rarely needed: kept under "More details". */
+  more?: boolean;
 };
 export type FormValues = Record<string, string>;
 
@@ -117,6 +119,8 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [warned, setWarned] = useState(false);
+  // Open already when one of the tucked-away fields has something in it.
+  const [all, setAll] = useState(() => fields.some((field) => field.more && field.type !== 'select' && initial[field.name]));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -135,7 +139,7 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
   return (
     <Modal open wide={fields.length > 4} onClose={onClose} title={title} description={description}>
       <form onSubmit={submit} className="space-y-4">
-        {fields.filter((field) => !field.show || field.show(values)).map((field) => {
+        {fields.filter((field) => (!field.show || field.show(values)) && (all || !field.more)).map((field) => {
           const id = `field-${field.name}`;
           const common = {
             id,
@@ -171,6 +175,9 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
             </div>
           );
         })}
+        {!all && fields.some((field) => field.more) && (
+          <button type="button" onClick={() => setAll(true)} className="text-sm font-medium text-primary">More details</button>
+        )}
         {error && <p role="alert" className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>

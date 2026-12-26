@@ -7,6 +7,7 @@ import { Badge, ConfirmDialog, Empty, Failed, FormDialog, Loading, PageHeader, P
 import { useToast } from '@/components/ui/toast';
 import { firmsApi, membersApi } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { createClient } from '@/lib/supabase';
 import { memberName, roleLabels, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { MemberRecord } from '@/types/api';
 
@@ -19,6 +20,7 @@ export default function SettingsPage() {
   const toast = useToast();
   const [editingFirm, setEditingFirm] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [member, setMember] = useState<MemberRecord | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
@@ -31,6 +33,27 @@ export default function SettingsPage() {
           <div><dt className="text-muted-foreground">Timezone</dt><dd>{timezone}</dd></div>
         </dl>
       </Panel>
+
+      <Panel title="Your name" action={<Button size="sm" variant="outline" onClick={() => setNaming(true)}>Change</Button>}>
+        <p className="p-4 text-sm">{members.name(membershipId)}</p>
+      </Panel>
+
+      {naming && (
+        <FormDialog
+          title="Your name"
+          description="How colleagues and the Assistant refer to you."
+          fields={[{ name: 'name', label: 'Full name and title', required: true, minLength: 2, maxLength: 80, placeholder: 'Barr. Ada Okafor' }]}
+          initial={{ name: members.name(membershipId) }}
+          submitLabel="Save name"
+          onSubmit={async (values) => {
+            const { error } = await createClient().auth.updateUser({ data: { full_name: values.name } });
+            if (error) throw new Error(error.message);
+            await refresh();
+            toast('Name saved.');
+          }}
+          onClose={() => setNaming(false)}
+        />
+      )}
 
       <Panel title="Staff" action={principal && <Button size="sm" onClick={() => setInviting(true)}>Invite</Button>}>
         {members.isLoading ? <Loading /> : members.isError ? <Failed error={members.error} retry={() => void members.refetch()} /> : (

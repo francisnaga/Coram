@@ -37,7 +37,7 @@ export function TaskDialog({ task, matterId, source, onClose }: {
     { name: 'priority', label: 'Priority', type: 'select', required: true, options: toOptions(priorityLabels) },
     ...(task ? [{ name: 'status', label: 'Status', type: 'select' as const, required: true, options: toOptions(taskStatusLabels) }] : []),
     { name: 'dueAt', label: 'Due', type: 'datetime-local', hint: `Firm time (${timezone}).` },
-    { name: 'description', label: 'Notes', type: 'textarea', maxLength: 5000 },
+    { more: true, name: 'description', label: 'Notes', type: 'textarea', maxLength: 5000 },
   ];
   const initial: FormValues = {
     title: task?.title ?? source?.title ?? '',
