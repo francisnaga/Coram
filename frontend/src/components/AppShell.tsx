@@ -68,31 +68,40 @@ function ProgressBar() {
   return busy ? <div role="progressbar" aria-label="Working" className="progress fixed inset-x-0 top-0 z-[300] h-0.5" /> : null;
 }
 
-/** Floating Claude-style rounded pill bottom navigation on mobile. */
+/** Floating bottom bar on phones. The highlight slides the moment a tab is tapped, before the page loads. */
 function TabBar() {
   const pathname = usePathname();
+  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
+  if (tapped && tapped.from !== pathname) setTapped(null);
+  const path = tapped?.from === pathname ? tapped.href : pathname;
+  const current = tabs.findIndex((tab) => path === tab.href || (tab.href !== '/dashboard' && path.startsWith(`${tab.href}/`)));
   return (
-    <div className="tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <nav
-        aria-label="Quick"
-        className="pointer-events-auto flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-border/80 bg-card/88 p-1.5 shadow-lg backdrop-blur-xl"
-      >
-        {tabs.map((tab) => {
-          const active = pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(`${tab.href}/`));
+    <div className="tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav aria-label="Quick" className="pointer-events-auto relative grid w-full max-w-sm select-none grid-cols-5 rounded-full border border-border bg-card/90 p-1 shadow-lg backdrop-blur-xl">
+        {current >= 0 && (
+          <span aria-hidden="true" className="tab-thumb absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/5)] rounded-full bg-foreground/10" style={{ transform: `translateX(${current * 100}%)` }} />
+        )}
+        {tabs.map((tab, index) => {
+          const Icon = tab.icon;
+          const active = index === current;
           return (
             <Link
               key={tab.href}
               href={tab.href}
+              prefetch
               aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-xs leading-none transition-colors',
-                active
-                  ? 'bg-muted text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-              )}
+              onClick={(event) => {
+                navigator.vibrate?.(8);
+                // Tapping the page you are on goes back to the top.
+                if (tab.href === pathname) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+                setTapped({ href: tab.href, from: pathname });
+              }}
+              className={cn('group relative flex h-14 touch-manipulation flex-col items-center justify-center text-[0.6875rem] font-medium leading-none transition-colors [-webkit-touch-callout:none]', active ? 'text-foreground' : 'text-muted-foreground')}
             >
-              <NavIcon icon={tab.icon} className={cn('h-6 w-6', active && 'stroke-[2.25]')} />
-              {tab.name}
+              <span className="flex flex-col items-center gap-1 transition-transform duration-150 ease-out group-active:scale-90">
+                <Icon className={cn('h-[1.375rem] w-[1.375rem]', active && 'stroke-[2.4]')} aria-hidden="true" />
+                {tab.name}
+              </span>
             </Link>
           );
         })}
