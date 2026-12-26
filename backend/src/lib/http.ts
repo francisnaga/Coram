@@ -15,6 +15,7 @@ export type DatabaseError = { code?: string; message?: string };
 const SAFE_REFUSALS: Record<string, string> = {
   'Assignee must have active access to the linked matter': 'That person is not on this matter yet. Add them to the matter first, or choose someone who is.',
   'Only a principal or administrator can assign an unlinked diary event to another member': 'Only a principal or administrator can put an entry with no matter in someone else’s diary.',
+  'Only a principal, administrator or clerk can assign an unlinked diary event to another member': 'Only a principal, administrator or clerk can put an entry with no matter in someone else’s diary.',
   'You do not have work access to the selected matter': 'You do not have work access to that matter.',
 };
 
