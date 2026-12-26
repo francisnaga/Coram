@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Camera, CalendarPlus, Check, ChevronRight, History, FileAudio, ImageUp, Mail, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
 import { Mark } from '@/components/Brand';
@@ -47,6 +47,8 @@ type Item = {
   updates?: string;
   replaces?: string;
   draftRef?: string;
+  /** The reply this card came with: it stays under that message. */
+  at?: string;
   error?: string;
   saving?: boolean;
   confirmed?: boolean;
@@ -66,6 +68,8 @@ type Entry = {
   imageUrl?: string;
   steps?: string[];
   followUps?: string[];
+  /** Set when the text is a transcript of this recording. */
+  file?: string;
 };
 
 type Speech = {
@@ -151,13 +155,13 @@ export default function ClerkPage() {
   const [restored] = useState(readSession);
   const [items, setItems] = useState<Item[]>(() => restored.items.map((x) => ({ ...x, saving: false })));
   const [entries, setEntries] = useState<Entry[]>(restored.entries);
-  const [transcript, setTranscript] = useState<{ name: string; text: string } | null>(null);
   const [mail, setMail] = useState(() => Boolean(googleToken()));
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   const audioFile = useRef<HTMLInputElement>(null);
   useEffect(() => { if (GOOGLE_CLIENT_ID) void loadGoogle().catch(() => {}); }, []);
   const [text, setText] = useState('');
-  const newClient = useRef('');
+  // A holder rather than a ref: cards are drawn by a function, and Approve all needs the newest value.
+  const [newClient] = useState(() => new Map<'id', string>());
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const box = composer.current;
@@ -199,7 +203,6 @@ export default function ClerkPage() {
     setThreadId(null);
     setEntries([]);
     setItems([]);
-    setTranscript(null);
     setProblem(null);
     setThreadsOpen(false);
   };
@@ -329,7 +332,7 @@ export default function ClerkPage() {
       } else if (x.kind === 'client') {
         const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined, confirmed: x.confirmed });
         savedId = res.data.data.id;
-        newClient.current = savedId;
+        newClient.set('id', savedId);
       } else if (x.kind === 'matter') {
         const matterTypeId = x.matterTypeId || matterTypes[0]?.id;
         if (!matterTypeId) throw new Error('Create a matter type in settings first.');
@@ -337,7 +340,7 @@ export default function ClerkPage() {
           title,
           matterTypeId,
           priority: x.priority,
-          clientId: x.clientId || newClient.current || undefined,
+          clientId: x.clientId || newClient.get('id') || undefined,
           description: x.source.slice(0, 2000),
         });
         savedId = res.data.data.id;
@@ -396,13 +399,15 @@ export default function ClerkPage() {
     }
   };
 
-  const read = async (note: string, image?: { mediaType: string; data: string }, previewUrl?: string) => {
+  const read = async (note: string, image?: { mediaType: string; data: string }, previewUrl?: string, again?: boolean) => {
     const historyPayload = entries.slice(-10).map((e) => ({ role: e.role, text: e.text.slice(0, 4000) }));
-    if (note.trim() || previewUrl) {
+    // The message leaves the box as soon as it is sent.
+    if (note === text) setText('');
+    if (!again && (note.trim() || previewUrl)) {
       setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text: note.trim() || 'Sent a photo', imageUrl: previewUrl }]);
       scrollEnd();
     }
-    if (!items.some((x) => !x.savedId && x.kind === 'matter')) newClient.current = '';
+    if (!items.some((x) => !x.savedId && x.kind === 'matter')) newClient.delete('id');
     setWorking(image ? 'Reading photo' : 'Thinking');
     setProblem(null);
 
@@ -454,25 +459,25 @@ export default function ClerkPage() {
           byId.set(id, { ...next, id, updates: match.savedId, replaces: match.id });
         }
       }
-      const found = [...byId.values()];
-      if (data.reply || (data.steps && data.steps.length) || (data.followUps && data.followUps.length)) {
+      const replyId = crypto.randomUUID();
+      const found = [...byId.values()].map((x) => ({ ...x, at: replyId }));
+      const revised = new Map(found.map((x) => [x.id, x]));
+      if (found.length || data.reply || data.steps?.length || data.followUps?.length) {
         setEntries((prev) => [...prev, {
-          id: crypto.randomUUID(),
+          id: replyId,
           role: 'clerk',
           text: data.reply || (found.length ? 'Here is what I prepared for you:' : 'I found nothing to save in that.'),
           steps: data.steps,
           followUps: data.followUps,
         }]);
-      } else if (!found.length) {
+      } else {
         setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'clerk', text: 'I found nothing to save in that.' }]);
       }
-      setItems((all) => [...all.map((p) => byId.get(p.id) ?? p), ...found.filter((f) => !all.some((p) => p.id === f.id))]);
-      setText('');
-      setTranscript(null);
+      setItems((all) => [...all.map((p) => revised.get(p.id) ?? p), ...found.filter((f) => !all.some((p) => p.id === f.id))]);
       scrollEnd();
 
     } catch (error) {
-      setProblem({ message: getErrorMessage(error), retry: () => void read(note, image, previewUrl) });
+      setProblem({ message: getErrorMessage(error), retry: () => void read(note, image, previewUrl, true) });
     } finally {
       setWorking('');
     }
@@ -502,7 +507,6 @@ export default function ClerkPage() {
   const upload = async (file?: File) => {
     if (!file) return;
     setProblem(null);
-    setTranscript(null);
     setWorking(`Opening ${file.name}`);
     try {
       const pieces = await splitAudio(file);
@@ -514,7 +518,7 @@ export default function ClerkPage() {
       }
       const text = words.join(' ').trim();
       if (!text) setProblem({ message: 'No speech heard in that file.' });
-      else setTranscript({ name: file.name.replace(/\.[^.]+$/, ''), text });
+      else setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'clerk', text, file: file.name.replace(/\.[^.]+$/, '') }]);
       scrollEnd();
     } catch (error) {
       setProblem({ message: getErrorMessage(error), retry: () => void upload(file) });
@@ -592,157 +596,12 @@ export default function ClerkPage() {
   };
 
   const busy = Boolean(working);
-  const waiting = items.filter((x) => !x.savedId);
-  const done = items.filter((x) => x.savedId && !items.some((y) => y.replaces === x.id));
-
-  return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-52 lg:pb-32">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Assistant</h1>
-          <button
-            type="button"
-            onClick={() => setThreadsOpen(true)}
-            aria-label="Conversation history"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <History className="h-4 w-4" />
-          </button>
-          {entries.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={startNewChat}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Empty prompt */}
-      {entries.length === 0 && items.length === 0 && !working && (
-        <div className="flex min-h-[55dvh] flex-col justify-end gap-6">
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <Mark className="h-10 w-10 text-primary" />
-            <p className="text-xl font-semibold tracking-tight">What can I do for you?</p>
-          </div>
-          <div className="divide-y divide-border">
-            {[
-              'Brief me on today',
-              'What is overdue?',
-              'What is in court this week?',
-              ...(mail ? ['Check my email for court dates'] : []),
-            ].map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => void read(prompt)}
-                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary"
-              >
-                {prompt}
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Conversation stream */}
-      {entries.length > 0 && (
-        <div className="space-y-4">
-          {entries.map((e, idx) => {
-            const isOpen = Boolean(expandedSteps[e.id]);
-            const isLatest = idx === entries.length - 1;
-            return (
-              <div key={e.id} className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-xl space-y-2 text-sm leading-relaxed'}>
-                {e.role === 'clerk' && e.steps && e.steps.length > 0 && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedSteps((s) => ({ ...s, [e.id]: !s[e.id] }))}
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <span>{e.steps.length} step{e.steps.length === 1 ? '' : 's'}</span>
-                      <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
-                    </button>
-                    {isOpen && (
-                      <ul className="mt-1.5 space-y-1 border-l border-border pl-3 text-xs text-muted-foreground">
-                        {e.steps.map((step, i) => <li key={i}>{step}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                )}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
-                <p className="whitespace-pre-wrap break-words">{e.text}</p>
-                {e.role === 'clerk' && e.text.length > 400 && (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(e.text)}>Copy</Button>
-                    <Button size="sm" variant="ghost" onClick={() => saveFile('coram-draft.txt', e.text)}>Download</Button>
-                  </div>
-                )}
-                {e.role === 'clerk' && isLatest && e.followUps && e.followUps.length > 0 && !working && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {e.followUps.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => void read(chip)}
-                        className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {threadsOpen && (
-        <Modal open onClose={() => setThreadsOpen(false)} title="Conversations">
-          <div className="space-y-3">
-            <Button className="w-full" onClick={startNewChat}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New chat
-            </Button>
-            {threadsQuery.isLoading ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>
-            ) : (threadsQuery.data ?? []).length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">No saved conversations yet.</p>
-            ) : (
-              <ul className="divide-y divide-border rounded-xl border border-border">
-                {(threadsQuery.data ?? []).map((t) => (
-                  <li key={t.id} className="flex items-center gap-2 px-3 py-2.5">
-                    <button
-                      type="button"
-                      onClick={() => void openThread(t.id)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <p className="truncate text-sm font-medium">{t.title}</p>
-                      <p className="text-xs text-muted-foreground">{formatDate(t.updated_at, timezone)}</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setThreadsOpen(false); setDeleting(t); }}
-                      aria-label={`Delete ${t.title}`}
-                      className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </Modal>
-      )}
-
-      {deleting && (
-        <ConfirmDialog confirmation={{ title: 'Delete this conversation?', body: deleting.title, label: 'Delete', run: () => deleteThread(deleting.id) }} onClose={() => setDeleting(null)} />
-      )}
-
-      {/* Proposed actions awaiting approval */}
+  /** The cards that belong to one reply. */
+  const cards = (group: Item[]) => {
+    const waiting = group.filter((x) => !x.savedId);
+    const done = group.filter((x) => x.savedId && !items.some((y) => y.replaces === x.id));
+    return (
+      <>
       {waiting.length > 0 && (
         <section className="space-y-3">
           {waiting.map((x) => {
@@ -850,7 +709,6 @@ export default function ClerkPage() {
         </section>
       )}
 
-      {/* Saved history */}
       {done.length > 0 && (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
           {done.map((x) => {
@@ -894,17 +752,170 @@ export default function ClerkPage() {
         </ul>
       )}
 
-      {transcript && (
-        <article className="space-y-3 rounded-2xl border border-border bg-card p-4">
-          <p className="text-sm font-semibold">Transcript of {transcript.name}</p>
-          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{transcript.text}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void read(transcript.text.slice(0, 20_000))}>Act on it</Button>
-            <Button size="sm" variant="outline" onClick={() => saveFile(`${transcript.name}.txt`, transcript.text)}>Download</Button>
-            <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(transcript.text)}>Copy</Button>
-            <Button size="sm" variant="ghost" onClick={() => setTranscript(null)}>Close</Button>
+      </>
+    );
+  };
+  // Cards whose message has scrolled out of the kept history.
+  const older = items.filter((x) => !entries.some((e) => e.id === x.at));
+
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-52 lg:pb-32">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Assistant</h1>
+          <button
+            type="button"
+            onClick={() => setThreadsOpen(true)}
+            aria-label="Conversation history"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <History className="h-4 w-4" />
+          </button>
+          {entries.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={startNewChat}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Empty prompt */}
+      {entries.length === 0 && items.length === 0 && !working && (
+        <div className="flex min-h-[55dvh] flex-col justify-end gap-6">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <Mark className="h-10 w-10 text-primary" />
+            <p className="text-xl font-semibold tracking-tight">What can I do for you?</p>
           </div>
-        </article>
+          <div className="divide-y divide-border">
+            {[
+              'Brief me on today',
+              'What is overdue?',
+              'What is in court this week?',
+              ...(mail ? ['Check my email for court dates'] : []),
+            ].map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => void read(prompt)}
+                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary"
+              >
+                {prompt}
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {older.length > 0 && cards(older)}
+
+      {/* Conversation stream */}
+      {entries.length > 0 && (
+        <div className="space-y-4">
+          {entries.map((e, idx) => {
+            const isOpen = Boolean(expandedSteps[e.id]);
+            const isLatest = idx === entries.length - 1;
+            return (
+              <Fragment key={e.id}>
+              <div className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-xl space-y-2 text-sm leading-relaxed'}>
+                {e.role === 'clerk' && e.steps && e.steps.length > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSteps((s) => ({ ...s, [e.id]: !s[e.id] }))}
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <span>{e.steps.length} step{e.steps.length === 1 ? '' : 's'}</span>
+                      <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <ul className="mt-1.5 space-y-1 border-l border-border pl-3 text-xs text-muted-foreground">
+                        {e.steps.map((step, i) => <li key={i}>{step}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {e.imageUrl && <img src={e.imageUrl} alt="Uploaded page" className="max-h-48 w-full rounded-lg object-contain" />}
+                {e.file && <p className="font-semibold">Transcript of {e.file}</p>}
+                <p className={`whitespace-pre-wrap break-words ${e.file ? 'max-h-60 overflow-y-auto' : ''}`}>{e.text}</p>
+                {e.file && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={busy} onClick={() => void read(e.text.slice(0, 20_000))}>Act on it</Button>
+                    <Button size="sm" variant="outline" onClick={() => saveFile(`${e.file}.txt`, e.text)}>Download</Button>
+                    <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(e.text)}>Copy</Button>
+                  </div>
+                )}
+                {e.role === 'clerk' && !e.file && e.text.length > 400 && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(e.text)}>Copy</Button>
+                    <Button size="sm" variant="ghost" onClick={() => saveFile('coram-draft.txt', e.text)}>Download</Button>
+                  </div>
+                )}
+                {e.role === 'clerk' && isLatest && e.followUps && e.followUps.length > 0 && !working && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {e.followUps.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => void read(chip)}
+                        className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {cards(items.filter((x) => x.at === e.id))}
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
+
+      {threadsOpen && (
+        <Modal open onClose={() => setThreadsOpen(false)} title="Conversations">
+          <div className="space-y-3">
+            <Button className="w-full" onClick={startNewChat}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New chat
+            </Button>
+            {threadsQuery.isLoading ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>
+            ) : (threadsQuery.data ?? []).length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">No saved conversations yet.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {(threadsQuery.data ?? []).map((t) => (
+                  <li key={t.id} className="flex items-center gap-2 px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void openThread(t.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-sm font-medium">{t.title}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(t.updated_at, timezone)}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setThreadsOpen(false); setDeleting(t); }}
+                      aria-label={`Delete ${t.title}`}
+                      className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {deleting && (
+        <ConfirmDialog confirmation={{ title: 'Delete this conversation?', body: deleting.title, label: 'Delete', run: () => deleteThread(deleting.id) }} onClose={() => setDeleting(null)} />
       )}
 
       {/* Live status / errors */}
@@ -990,7 +1001,7 @@ export default function ClerkPage() {
                 e.preventDefault();
                 setAttachOpen(false);
                 dictating?.stop();
-                if (text.trim()) void read(text);
+                if (text.trim() && !busy) void read(text);
               }}
             >
               <button
