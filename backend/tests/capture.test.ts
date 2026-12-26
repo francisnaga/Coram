@@ -313,3 +313,24 @@ test('a quote built from earlier typed turns is not flagged, and saved cards rea
   assert.ok(sent.includes('Auto-save is on'));
   assert.ok(sent.includes('saved\\":true'));
 });
+
+test('the Clerk looks records up before answering, and a plain answer is not an error', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  const bodies: { messages: { content: unknown }[] }[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url !== 'https://api.anthropic.com/v1/messages') return realFetch(input, init);
+    bodies.push(JSON.parse(String(init?.body)));
+    const content = bodies.length === 1
+      ? [{ type: 'tool_use', id: 'call_1', name: 'look_up', input: { area: 'diary', query: 'Danjuma', from: '', to: '' } }]
+      : [{ type: 'text', text: 'Nothing is listed for Danjuma.' }];
+    return new Response(JSON.stringify({ stop_reason: 'tool_use', content }), { status: 200 });
+  };
+  const res = await callCapture({ text: 'When is Danjuma next?', today: '2026-12-26' }, 'good');
+  assert.equal(res.status, 200);
+  const payload = await res.json() as { reply: string; steps: string[]; data: unknown[] };
+  assert.equal(payload.reply, 'Nothing is listed for Danjuma.');
+  assert.deepEqual(payload.steps, ['Checked the diary']);
+  assert.equal(bodies.length, 2);
+  assert.match(JSON.stringify(bodies[1]!.messages.at(-1)!.content), /tool_result/);
+});

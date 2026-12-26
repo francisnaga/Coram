@@ -49,7 +49,7 @@ export const createApp = () => {
     return cors({
       origin,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Firm-Id', 'X-Google-Token'],
     })(req, res, next);
   });
 
