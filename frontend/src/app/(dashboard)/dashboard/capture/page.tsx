@@ -437,10 +437,10 @@ export default function ClerkPage() {
 
   const busy = Boolean(working);
   const waiting = items.filter((x) => !x.savedId);
-  const done = items.filter((x) => x.savedId);
+  const done = items.filter((x) => x.savedId && !items.some((y) => y.replaces === x.id));
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-36 lg:pb-24">
+    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-52 lg:pb-32">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Clerk</h1>
@@ -670,8 +670,12 @@ export default function ClerkPage() {
                   </div>
                 )}
 
-                {x.source && (
+                {x.source && (x.unsure || x.quoteVerified === false) && (
                   <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">“{x.source}”</p>
+                )}
+
+                {x.kind === 'update_task' && x.status && (
+                  <p className="text-sm font-medium">Status will change to {taskStatuses[x.status as TaskStatus] ?? x.status}</p>
                 )}
 
                 {x.error && <p role="alert" className="text-xs text-destructive">{x.error}</p>}
@@ -722,7 +726,7 @@ export default function ClerkPage() {
                     {[kindLabels[x.kind], x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
                   </p>
                 </div>
-                <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
+                <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
                   {calEvent && (
                     <>
                       <Button
@@ -760,7 +764,7 @@ export default function ClerkPage() {
       <div ref={bottom} />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
-      <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
+      <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
         <div className="pointer-events-auto relative mx-auto max-w-2xl">
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
@@ -799,7 +803,7 @@ export default function ClerkPage() {
                   type="button"
                   onClick={recorder.stop}
                   aria-label="Stop and send recording"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
@@ -822,7 +826,7 @@ export default function ClerkPage() {
                 disabled={busy}
                 aria-label={attachOpen ? 'Close attachments' : 'Add photo or file'}
                 aria-expanded={attachOpen}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
               >
                 {attachOpen ? <X className="h-4 w-4" /> : <Plus className="h-5 w-5" />}
               </button>
@@ -847,7 +851,7 @@ export default function ClerkPage() {
                   type="submit"
                   disabled={busy}
                   aria-label="Send"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -857,7 +861,7 @@ export default function ClerkPage() {
                   onClick={record}
                   disabled={busy}
                   aria-label={dictating ? 'Stop dictating' : 'Record voice note'}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
                 >
                   {dictating ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
                 </button>

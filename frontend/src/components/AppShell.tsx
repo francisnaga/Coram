@@ -71,13 +71,13 @@ function TabBar({ onMore }: { onMore: () => void }) {
               href={tab.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] leading-none transition-colors',
+                'flex h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-xs leading-none transition-colors',
                 active
                   ? 'bg-muted text-foreground shadow-sm'
                   : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
               )}
             >
-              <tab.icon className={cn('h-5 w-5', active && 'stroke-[2.25]')} aria-hidden="true" />
+              <tab.icon className={cn('h-6 w-6', active && 'stroke-[2.25]')} aria-hidden="true" />
               {tab.name}
             </Link>
           );
@@ -85,9 +85,9 @@ function TabBar({ onMore }: { onMore: () => void }) {
         <button
           type="button"
           onClick={onMore}
-          className="flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] leading-none text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          className="flex h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-xs leading-none text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
         >
-          <Menu className="h-5 w-5" aria-hidden="true" />
+          <Menu className="h-6 w-6" aria-hidden="true" />
           More
         </button>
       </nav>
@@ -203,7 +203,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <TabBar onMore={() => setMenu(true)} />
       {menu && (
         <Modal open onClose={() => setMenu(false)} title="Menu" description={roleLabels[firm.membership.role]}>
-          <div className="[&_nav]:grid [&_nav]:grid-cols-2 [&_nav]:gap-2"><Nav onNavigate={() => setMenu(false)} /></div>
+          <ul className="space-y-1">
+            {navigation.filter((item) => !tabs.some((tab) => tab.href === item.href)).map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} onClick={() => setMenu(false)} className="flex h-14 items-center gap-3 rounded-xl px-3 text-base font-medium active:bg-muted">
+                  <item.icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                  {item.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
           <div className="mt-4 border-t border-border pt-2"><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
         </Modal>
       )}

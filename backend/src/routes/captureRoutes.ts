@@ -160,6 +160,7 @@ const loadContext = async (req: Request) => {
 type Context = Awaited<ReturnType<typeof loadContext>>;
 
 const nameOf = (m: Member) => m.display_name || m.email.split('@')[0]!;
+const lagos = (iso: string) => new Date(iso).toLocaleString('sv-SE', { timeZone: 'Africa/Lagos' }).slice(0, 16);
 // Names are user data: keep each one on its own line.
 const clean = (value: string) => value.replace(/\s+/g, ' ').slice(0, 180);
 
@@ -174,7 +175,7 @@ const describe = ({ people, matters, clients, tasks, events, matterTypes, load }
   const clientLines = clients.map((c, i) => `C${i + 1}: ${clean(c.name)}`);
   const typeLines = matterTypes.map((t, i) => `Y${i + 1}: ${clean(t.name)}`);
   const taskLines = tasks.slice(0, 40).map((t, i) => `T${i + 1}: ${clean(t.title)} (${t.status}, ${person.get(t.assigned_to_membership_id) ?? 'staff'})`);
-  const eventLines = events.slice(0, 40).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${e.starts_at.slice(0, 16)}${e.location ? ` @ ${clean(e.location)}` : ''}`);
+  const eventLines = events.slice(0, 40).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${lagos(e.starts_at)}${e.location ? ` @ ${clean(e.location)}` : ''}`);
   return [
     `PEOPLE\n${lines.join('\n') || 'none'}`,
     `MATTERS\n${files.join('\n') || 'none'}`,
@@ -439,31 +440,39 @@ ${describe(ctx, self.id)}`;
     const said = image ? text : [...recentHistory.filter((m) => m.role === 'user').map((m) => m.text), text].join('\n');
     const resolvedItems = result.data.items.map((x) => resolve(x, ctx, self, said));
     const followUps = (result.data.followUps ?? []).map((f) => f.trim()).filter(Boolean).slice(0, 3);
-    const conflictDates = new Set(ctx.events.map((e) => e.starts_at.slice(0, 10)));
-    const conflicts = resolvedItems.filter((x) => x.date && conflictDates.has(x.date) && ['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up'].includes(x.kind));
-    const steps = [
-      `Checked ${ctx.matters.length} open matters, ${ctx.tasks.length} open tasks, and ${ctx.events.length} upcoming diary events`,
-      ...(image ? ['Read uploaded image with Inkto handwriting rules'] : []),
-      ...(conflicts.length > 0 ? [`Spotted ${conflicts.length} date(s) with existing diary entries`] : []),
-      ...(resolvedItems.length > 0 ? [`Prepared ${resolvedItems.length} action card${resolvedItems.length === 1 ? '' : 's'} for review`] : []),
-    ];
+    const clash = resolvedItems.filter((x) => !x.draftRef && x.date
+      && ['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up'].includes(x.kind)
+      && ctx.events.some((e) => lagos(e.starts_at).slice(0, 10) === x.date));
+    const needsApproval = resolvedItems.some((x) => !autoSave || x.unsure || x.quoteVerified === false
+      || ['hearing', 'filing_deadline', 'client', 'matter', 'update_task', 'cancel_diary_event'].includes(x.kind)
+      || (x.kind !== 'task' && !x.date));
+    const question = (result.data.reply ?? '').split(/(?<=[.!?])\s+/).filter((s) => s.endsWith('?')).join(' ');
+    // The model writes before anything is saved, so it must not report the outcome.
+    const reply = resolvedItems.length ? [
+      needsApproval ? 'Ready for you to approve. Nothing is saved until a card shows a tick.' : 'Saving now. A tick on the card means it is saved.',
+      clash.length ? 'You already have a diary entry on that date.' : '',
+      question,
+    ].filter(Boolean).join(' ') : result.data.reply;
+    const steps: string[] = [];
 
     if (threadId) {
       const { db, firmId } = firmContext(req);
       const userText = text.trim() || 'Sent a photo';
-      await db.from('clerk_messages').insert([
-        { firm_id: firmId, thread_id: threadId, user_id: req.auth.userId, role: 'user', content: userText },
+      const { error: saveError } = await db.from('clerk_messages').insert([
+        { firm_id: firmId, thread_id: threadId, user_id: req.auth.userId, role: 'user', content: userText, steps: [], proposals: [], follow_ups: [], created_at: new Date().toISOString() },
         {
           firm_id: firmId,
           thread_id: threadId,
           user_id: req.auth.userId,
           role: 'clerk',
-          content: result.data.reply ?? '',
+          content: reply ?? '',
           steps,
           proposals: resolvedItems,
           follow_ups: followUps,
+          created_at: new Date(Date.now() + 1).toISOString(),
         },
       ]);
+      if (saveError) console.error('Clerk history not saved:', saveError.message);
       const autoTitle = userText.slice(0, 60);
       await db.from('clerk_threads')
         .update({ updated_at: new Date().toISOString(), ...(recentHistory.length === 0 ? { title: autoTitle } : {}) })
@@ -471,7 +480,7 @@ ${describe(ctx, self.id)}`;
     }
 
     res.json({
-      reply: result.data.reply,
+      reply,
       steps,
       followUps,
       ...(facts ? { facts } : {}),
