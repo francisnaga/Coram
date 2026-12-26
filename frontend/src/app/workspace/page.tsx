@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Failed, FormDialog, Loading, Panel } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
-import { firmsApi, invitationsApi, writeActiveFirm } from '@/lib/api';
+import { firmsApi, invitationsApi, writeActiveFirm, readActiveFirm } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 import { createClient } from '@/lib/supabase';
 import { roleLabels } from '@/lib/workspace';
@@ -25,6 +25,14 @@ export default function WorkspacePage() {
     queryClient.clear();
     router.push('/dashboard');
   };
+  // With one firm and nothing to accept, there is no choice to make at sign-in.
+  const only = firms.data?.length === 1 && invitations.data?.length === 0 ? firms.data[0]!.id : null;
+  useEffect(() => {
+    if (!only || readActiveFirm()) return;
+    writeActiveFirm(only);
+    queryClient.clear();
+    router.replace('/dashboard');
+  }, [only, queryClient, router]);
   const accept = async (id: string) => {
     try {
       open(await invitationsApi.accept(id));
