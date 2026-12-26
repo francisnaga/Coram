@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, CalendarPlus, Check, ChevronRight, History, FileAudio, ImageUp, Mail, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowUp, Camera, CalendarPlus, Check, ChevronRight, History, FileAudio, ImageUp, Mail, Mic, Plus, Square, Trash2, Undo2 } from 'lucide-react';
 import { Mark } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
@@ -17,7 +17,9 @@ import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, membersApi, r
 import { downloadIcs, type CalendarEventInput } from '@/lib/calendar';
 import { addToGoogleCalendar, connectGoogle, disconnectGoogle, GOOGLE_CLIENT_ID, googleToken, loadGoogle } from '@/lib/google';
 import { getErrorMessage, needsConfirmation } from '@/lib/errors';
+import { useKeyboardInset } from '@/lib/keyboard';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventType, MatterPriority, MatterStatus, TaskStatus } from '@/types/api';
 
@@ -60,6 +62,10 @@ type Item = {
   /** What was there before, for Undo. */
   before?: Record<string, string | null | undefined>;
 };
+
+const roundButton = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 disabled:opacity-50';
+const menuRow = 'flex h-12 w-full items-center gap-3.5 rounded-2xl px-3.5 text-left text-[0.9375rem] font-medium active:bg-foreground/10';
+const menuIcon = 'h-5 w-5 text-muted-foreground';
 
 type Entry = {
   id: string;
@@ -163,6 +169,7 @@ export default function ClerkPage() {
   // A holder rather than a ref: cards are drawn by a function, and Approve all needs the newest value.
   const [newClient] = useState(() => new Map<'id', string>());
   const composer = useRef<HTMLTextAreaElement>(null);
+  useKeyboardInset();
   useEffect(() => {
     const box = composer.current;
     if (!box) return;
@@ -932,48 +939,38 @@ export default function ClerkPage() {
       <div ref={bottom} className="scroll-mb-56" />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
-      <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">
+      <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-[41] px-3 lg:bottom-5 lg:left-56 lg:px-6">
         <div className="pointer-events-auto relative mx-auto max-w-2xl">
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={audioFile} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.webm" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
 
           {attachOpen && (
-            <div className="absolute bottom-14 left-0 flex flex-col gap-1 rounded-2xl border border-border bg-card/95 p-1.5 shadow-xl backdrop-blur-xl">
-              <button
-                type="button"
-                onClick={() => { setAttachOpen(false); camera.current?.click(); }}
-                disabled={busy}
-                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
+            <>
+              <button type="button" tabIndex={-1} aria-hidden="true" onMouseDown={(e) => e.preventDefault()} onClick={() => setAttachOpen(false)} className="fixed inset-0 cursor-default" />
+              <div
+                onMouseDown={(e) => e.preventDefault()}
+                className="attach-menu absolute bottom-full left-0 mb-2 w-60 rounded-[1.375rem] border border-foreground/10 bg-card/90 p-1.5 shadow-2xl backdrop-blur-2xl"
               >
-                <Camera className="h-4 w-4 text-muted-foreground" />
-                Take photo
-              </button>
-              <button
-                type="button"
-                onClick={() => { setAttachOpen(false); gallery.current?.click(); }}
-                disabled={busy}
-                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
-              >
-                <ImageUp className="h-4 w-4 text-muted-foreground" />
-                Upload photo
-              </button>
-              <button
-                type="button"
-                onClick={() => { setAttachOpen(false); audioFile.current?.click(); }}
-                disabled={busy}
-                className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted"
-              >
-                <FileAudio className="h-4 w-4 text-muted-foreground" />
-                Upload audio
-              </button>
-              {GOOGLE_CLIENT_ID && (
-                <button type="button" onClick={() => void gmail()} className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted">
-                  <Mail className="h-4 w-4 text-muted-foreground" />
-                  {mail ? 'Disconnect Google' : 'Connect Google'}
+                <button type="button" disabled={busy} className={menuRow} onClick={() => { setAttachOpen(false); camera.current?.click(); }}>
+                  <Camera className={menuIcon} />Take photo
                 </button>
-              )}
-            </div>
+                <button type="button" disabled={busy} className={menuRow} onClick={() => { setAttachOpen(false); gallery.current?.click(); }}>
+                  <ImageUp className={menuIcon} />Upload photo
+                </button>
+                <button type="button" disabled={busy} className={menuRow} onClick={() => { setAttachOpen(false); audioFile.current?.click(); }}>
+                  <FileAudio className={menuIcon} />Upload audio
+                </button>
+                {GOOGLE_CLIENT_ID && (
+                  <>
+                    <div className="mx-3 my-1 h-px bg-border" />
+                    <button type="button" className={menuRow} onClick={() => void gmail()}>
+                      <Mail className={menuIcon} />{mail ? 'Disconnect Google' : 'Connect Google'}
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
           )}
 
           {recorder.recording ? (
@@ -996,12 +993,18 @@ export default function ClerkPage() {
           ) : (
             <form
               onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
-              className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/80 bg-card/92 p-1.5 shadow-lg backdrop-blur-xl"
+              // A tap anywhere on the box starts typing.
+              onClick={(e) => { if (e.target === e.currentTarget) composer.current?.focus(); }}
+              data-filled={text ? '' : undefined}
+              className="composer-box border border-foreground/10 bg-card/95 p-1.5 shadow-lg backdrop-blur-xl"
               onSubmit={(e) => {
                 e.preventDefault();
                 setAttachOpen(false);
                 dictating?.stop();
-                if (text.trim() && !busy) void read(text);
+                if (!text.trim() || busy) return;
+                // On a phone the keyboard goes away with the message, so the reply has the screen.
+                if (window.matchMedia('(pointer: coarse)').matches) composer.current?.blur();
+                void read(text);
               }}
             >
               <button
@@ -1010,15 +1013,16 @@ export default function ClerkPage() {
                 disabled={busy}
                 aria-label={attachOpen ? 'Close attachments' : 'Add photo or file'}
                 aria-expanded={attachOpen}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
+                className={cn(roundButton, '[grid-area:plus]')}
               >
-                {attachOpen ? <X className="h-4 w-4" /> : <Plus className="h-5 w-5" />}
+                <Plus className={cn('h-6 w-6 transition-transform duration-200', attachOpen && 'rotate-45')} strokeWidth={1.7} />
               </button>
               <textarea
                 ref={composer}
                 rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onFocus={() => setAttachOpen(false)}
                 onKeyDown={(e) => {
                   // Return adds a line on phones; with a mouse and keyboard it sends.
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
@@ -1028,26 +1032,20 @@ export default function ClerkPage() {
                 }}
                 placeholder="Ask Coram"
                 aria-label="Ask Coram"
-                className="max-h-40 min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground"
+                className="max-h-40 w-full min-w-0 resize-none self-center bg-transparent px-2 py-2.5 text-base leading-6 outline-none [grid-area:input] placeholder:text-muted-foreground"
               />
-              {text.trim() ? (
-                <button
-                  type="submit"
-                  disabled={busy}
-                  aria-label="Send"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={record}
-                  disabled={busy}
-                  aria-label={dictating ? 'Stop dictating' : 'Record voice note'}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform active:scale-95"
-                >
-                  {dictating ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
+              <button
+                type="button"
+                onClick={record}
+                disabled={busy}
+                aria-label={dictating ? 'Stop dictating' : 'Record voice note'}
+                className={cn(roundButton, '[grid-area:mic]', !text.trim() && 'bg-foreground text-background')}
+              >
+                {dictating ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-5 w-5" strokeWidth={1.8} />}
+              </button>
+              {text.trim() && (
+                <button type="submit" disabled={busy} aria-label="Send" className={cn(roundButton, 'send-in bg-foreground text-background [grid-area:send]')}>
+                  <ArrowUp className="h-5 w-5" strokeWidth={2.4} />
                 </button>
               )}
             </form>

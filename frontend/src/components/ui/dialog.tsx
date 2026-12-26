@@ -46,12 +46,12 @@ export function Modal({ open, onClose, title, description, children, wide }: {
           >
             <span className="h-1.5 w-10 rounded-full bg-input" />
           </div>
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-3">
-            <div>
-              <Radix.Title className="text-xl font-semibold">{title}</Radix.Title>
-              {description && <Radix.Description className="mt-1 text-sm text-muted-foreground">{description}</Radix.Description>}
+          <div className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-4 pb-1 pt-1 sm:pt-4">
+            <Radix.Close aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border border-foreground/10 bg-foreground/[0.06] transition-transform active:scale-90"><X className="h-5 w-5" /></Radix.Close>
+            <div className="min-w-0 text-center">
+              <Radix.Title className="text-lg font-semibold">{title}</Radix.Title>
+              {description && <Radix.Description className="mt-0.5 text-sm text-muted-foreground">{description}</Radix.Description>}
             </div>
-            <Radix.Close aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"><X className="h-5 w-5" /></Radix.Close>
           </div>
           <div className="px-5 py-5">{children}</div>
         </Radix.Content>

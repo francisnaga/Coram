@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BriefcaseBusiness, CalendarDays, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Search, Settings, Users } from 'lucide-react';
 import { useLinkStatus } from 'next/link';
 import { Brand } from './Brand';
+import { TabIcon, type TabIconName } from './TabIcon';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -48,12 +49,12 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-const tabs = [
-  { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
-  { name: 'Assistant', href: '/dashboard/capture', icon: MessageCircle },
-  { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
-  { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+const tabs: { name: string; href: string; icon: TabIconName }[] = [
+  { name: 'Today', href: '/dashboard', icon: 'today' },
+  { name: 'Matters', href: '/dashboard/matters', icon: 'matters' },
+  { name: 'Assistant', href: '/dashboard/capture', icon: 'assistant' },
+  { name: 'Diary', href: '/dashboard/diary', icon: 'diary' },
+  { name: 'Tasks', href: '/dashboard/tasks', icon: 'tasks' },
 ];
 
 /** Spins as soon as the link is tapped, so a slow page never looks like a dead button. */
@@ -68,7 +69,7 @@ function ProgressBar() {
   return busy ? <div role="progressbar" aria-label="Working" className="progress fixed inset-x-0 top-0 z-[300] h-0.5" /> : null;
 }
 
-/** Floating bottom bar on phones. The highlight slides the moment a tab is tapped, before the page loads. */
+/** Icon bar on phones. The highlight slides the moment a tab is tapped, before the page loads. */
 function TabBar() {
   const pathname = usePathname();
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
@@ -76,19 +77,23 @@ function TabBar() {
   const path = tapped?.from === pathname ? tapped.href : pathname;
   const current = tabs.findIndex((tab) => path === tab.href || (tab.href !== '/dashboard' && path.startsWith(`${tab.href}/`)));
   return (
-    <div className="tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <nav aria-label="Quick" className="pointer-events-auto relative grid w-full max-w-sm select-none grid-cols-5 rounded-full border border-border bg-card/90 p-1 shadow-lg backdrop-blur-xl">
+    <div className="tabbar fixed inset-x-0 bottom-0 z-40 bg-background px-3 pb-[max(0.375rem,calc(env(safe-area-inset-bottom)-0.5rem))] pt-1.5 lg:hidden">
+      {/* Content fades out as it scrolls under the bar. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-gradient-to-t from-background to-transparent" />
+      <nav aria-label="Quick" className="relative mx-auto grid max-w-sm select-none grid-cols-5">
         {current >= 0 && (
-          <span aria-hidden="true" className="tab-thumb absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/5)] rounded-full bg-foreground/10" style={{ transform: `translateX(${current * 100}%)` }} />
+          <span aria-hidden="true" className="tab-thumb pointer-events-none absolute inset-y-0 left-0 flex w-1/5 items-center justify-center" style={{ transform: `translateX(${current * 100}%)` }}>
+            <span className="h-11 w-16 rounded-full bg-foreground/[0.08]" />
+          </span>
         )}
         {tabs.map((tab, index) => {
-          const Icon = tab.icon;
           const active = index === current;
           return (
             <Link
               key={tab.href}
               href={tab.href}
               prefetch
+              aria-label={tab.name}
               aria-current={active ? 'page' : undefined}
               onClick={(event) => {
                 navigator.vibrate?.(8);
@@ -96,11 +101,10 @@ function TabBar() {
                 if (tab.href === pathname) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
                 setTapped({ href: tab.href, from: pathname });
               }}
-              className={cn('group relative flex h-14 touch-manipulation flex-col items-center justify-center text-[0.6875rem] font-medium leading-none transition-colors [-webkit-touch-callout:none]', active ? 'text-foreground' : 'text-muted-foreground')}
+              className={cn('group relative flex h-12 touch-manipulation items-center justify-center transition-colors [-webkit-touch-callout:none]', active ? 'text-foreground' : 'text-muted-foreground')}
             >
-              <span className="flex flex-col items-center gap-1 transition-transform duration-150 ease-out group-active:scale-90">
-                <Icon className={cn('h-[1.375rem] w-[1.375rem]', active && 'stroke-[2.4]')} aria-hidden="true" />
-                {tab.name}
+              <span className="transition-transform duration-150 ease-out group-active:scale-[0.82]">
+                <TabIcon name={tab.icon} active={active} />
               </span>
             </Link>
           );
@@ -213,7 +217,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
       </aside>
       <div className="lg:pl-56">
-        <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
+        <header className="app-header sticky top-0 z-40 flex h-14 items-center gap-3 px-4 sm:px-6">
           {list.length > 1 ? (
             <Select aria-label="Active firm" value={firm.id} onChange={(event) => switchFirm(event.target.value)} className="h-8 max-w-52 text-sm">
               {list.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -221,9 +225,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <p className="truncate text-sm font-medium">{firm.name}</p>
           )}
-          <div className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Search className="h-4 w-4" /></button>
-            <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"><Menu className="h-5 w-5" /></button>
+          <div className="ml-auto flex shrink-0 items-center rounded-full border border-foreground/10 bg-card/80 backdrop-blur-xl">
+            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90"><Search className="h-5 w-5" /></button>
+            <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 lg:hidden"><Menu className="h-5 w-5" /></button>
           </div>
         </header>
         <main id="content" className="mx-auto max-w-5xl space-y-6 px-4 pb-24 pt-6 sm:px-6 lg:pb-10">{children}</main>
