@@ -98,6 +98,7 @@ export const diaryApi = {
   update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),
   dispute: (id: string, disputeNote: string) => post(`/diary/${id}/dispute`, { disputeNote }),
+  adjourn: (id: string, data: { startsAt: string; allDay: boolean; outcome: string; confirmed?: boolean }) => post(`/diary/${id}/adjourn`, data),
   calendarFeed: get<{ token: string; rotatedAt: string }>('/diary/calendar-feed'),
   rotateCalendarFeed: async () => (await api.post<{ data: { token: string; rotatedAt: string } }>('/diary/calendar-feed/rotate')).data.data,
 };

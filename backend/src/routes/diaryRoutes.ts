@@ -5,7 +5,8 @@ import { renderCalendarFeedIcs, type IcsEventRow } from '../lib/ics';
 import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
 import { validateRequest } from '../middleware/validate';
-import { createDiaryEventSchema, disputeDiaryEventSchema, updateDiaryEventSchema, verifyDiaryEventSchema } from '../schemas/diaryEventSchema';
+import { checkDiaryEntry } from '../lib/checks';
+import { adjournDiaryEventSchema, createDiaryEventSchema, disputeDiaryEventSchema, updateDiaryEventSchema, verifyDiaryEventSchema } from '../schemas/diaryEventSchema';
 import { firmContext, HttpError, idParam, isUuid, listResponse, oneOf, pageOf, queryString, searchPattern, unwrap } from '../lib/http';
 
 const router = Router();
@@ -94,6 +95,7 @@ router.get('/', async (req, res) => {
 router.post('/', validateRequest(createDiaryEventSchema), async (req, res) => {
   const { db, firmId } = firmContext(req);
   const body = req.body;
+  if (!body.confirmed) await checkDiaryEntry(db, firmId, { ...body, assignedToMembershipId: body.assignedToMembershipId ?? req.firm!.membershipId });
   const id = unwrap(await db.rpc('create_diary_event', {
     p_firm_id: firmId, p_event_type: body.eventType, p_title: body.title, p_description: body.description ?? null,
     p_starts_at: body.startsAt, p_ends_at: body.endsAt ?? null, p_all_day: body.allDay,
@@ -123,6 +125,33 @@ router.patch('/:id', validateRequest(updateDiaryEventSchema), async (req, res) =
     p_source_reference: body.sourceReference ?? null, p_source_note: body.sourceNote ?? null,
   }));
   res.json({ data: { id } });
+});
+
+// Adjournment: keep what happened on the old entry and open the next date.
+router.post('/:id/adjourn', validateRequest(adjournDiaryEventSchema), async (req, res) => {
+  const { db, firmId } = firmContext(req);
+  const body = req.body;
+  const eventId = idParam(req);
+  const old = unwrap(await db.from('diary_events')
+    .select('id, matter_id, event_type, title, description, starts_at, timezone, location, status, assigned_to_membership_id')
+    .eq('firm_id', firmId).eq('id', eventId).maybeSingle()) as Record<string, string | null> | null;
+  if (!old) throw new HttpError(404, 'Diary event not found.');
+  if (old.status !== 'scheduled') throw new HttpError(400, 'Only a scheduled entry can be adjourned.');
+  if (!body.confirmed) await checkDiaryEntry(db, firmId, { startsAt: body.startsAt, title: old.title!, eventType: old.event_type!, allDay: body.allDay, assignedToMembershipId: old.assigned_to_membership_id ?? undefined }, eventId);
+  const day = new Date(old.starts_at!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: old.timezone ?? 'Africa/Lagos' });
+  const note = `Adjourned from ${day}. ${body.outcome}`.slice(0, 2000);
+  const id = unwrap(await db.rpc('create_diary_event', {
+    p_firm_id: firmId, p_event_type: old.event_type, p_title: old.title, p_description: null,
+    p_starts_at: body.startsAt, p_ends_at: null, p_all_day: body.allDay, p_timezone: old.timezone,
+    p_location: old.location, p_source_type: 'manual', p_source_reference: null, p_source_note: note,
+    p_matter_id: old.matter_id, p_assigned_to_membership_id: old.assigned_to_membership_id,
+  }));
+  unwrap(await db.rpc('update_diary_event', {
+    p_firm_id: firmId, p_event_id: eventId, p_status: 'completed', p_title: null,
+    p_description: [old.description, `Outcome: ${body.outcome}`].filter(Boolean).join('\n').slice(0, 5000),
+    p_starts_at: null, p_ends_at: null, p_all_day: null, p_location: null, p_source_reference: null, p_source_note: null,
+  }));
+  res.status(201).json({ data: { id } });
 });
 
 router.post('/:id/verify', validateRequest(verifyDiaryEventSchema), async (req, res) => {

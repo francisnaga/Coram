@@ -1,3 +1,4 @@
+import { checkClientName } from '../lib/checks';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
@@ -22,6 +23,7 @@ router.get('/', async (req, res) => {
 
 router.post('/', validateRequest(clientSchema), async (req, res) => {
   const { db, firmId } = firmContext(req);
+  if (!req.body.confirmed) await checkClientName(db, firmId, req.body.name);
   const row = unwrap(await db.from('clients')
     .insert({ firm_id: firmId, user_id: req.auth.userId, name: req.body.name, contact_info: req.body.contact_info || null })
     .select(COLUMNS).single());

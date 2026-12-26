@@ -61,7 +61,7 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
     sourceReference: event?.source_reference ?? '', sourceNote: event?.source_note ?? '', description: event?.description ?? '',
   };
 
-  const save = async (values: FormValues) => {
+  const save = async (values: FormValues, confirmed: boolean) => {
     const allDay = values.allDay === 'yes';
     const startValue = allDay ? values.startDate : values.startsAt;
     const endValue = allDay ? values.endDate : values.endsAt;
@@ -81,7 +81,7 @@ export function DiaryDialog({ event, matterId, onClose }: { event?: DiaryEventRe
         eventType: values.eventType as DiaryEventType, title: values.title!, startsAt, endsAt, allDay, timezone: zone,
         matterId: linked, assignedToMembershipId: values.assignee, sourceType: values.sourceType as DiarySourceType,
         location: values.location || undefined, description: values.description || undefined,
-        sourceReference: values.sourceReference || undefined, sourceNote: values.sourceNote || undefined,
+        sourceReference: values.sourceReference || undefined, sourceNote: values.sourceNote || undefined, confirmed,
       });
     }
     await refresh();
@@ -115,6 +115,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
   const [editing, setEditing] = useState<DiaryEventRecord | null>(null);
   const [review, setReview] = useState<{ event: DiaryEventRecord; mode: 'verify' | 'dispute' } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [adjourning, setAdjourning] = useState<DiaryEventRecord | null>(null);
 
   // These only decide which buttons to show; the database enforces the rules.
   const canManage = (event: DiaryEventRecord) => event.matter_id
@@ -163,7 +164,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
                 <span className="w-12 shrink-0 self-start text-sm font-semibold">{event.all_day ? 'All day' : formatTime(event.starts_at, event.timezone)}</span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-sm font-semibold break-words ${off ? 'text-muted-foreground line-through' : ''}`}>{event.title}</span>
-                  <span className="block text-xs text-muted-foreground break-words">{event.location || eventTypeLabels[event.event_type]}</span>
+                  <span className="block text-xs text-muted-foreground break-words">{[event.matters?.title, event.location || eventTypeLabels[event.event_type]].filter(Boolean).join(' · ')}</span>
                   {!off && event.verification_status === 'unverified' && <span className="block text-xs text-warning">Date not verified</span>}
                   {!off && event.verification_status === 'disputed' && <span className="block text-xs text-destructive">Date disputed</span>}
                 </span>
@@ -180,7 +181,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
             <dt>When</dt><dd>{when(open)}</dd>
             <dt>Type</dt><dd>{eventTypeLabels[open.event_type]}</dd>
             {open.location && <><dt>Location</dt><dd>{open.location}</dd></>}
-            {open.matters && <><dt>Matter</dt><dd><Link className="text-brass underline" href={`/dashboard/matters/${open.matters.id}`}>{open.matters.reference}</Link></dd></>}
+            {open.matters && <><dt>Matter</dt><dd><Link className="text-brass underline" href={`/dashboard/matters/${open.matters.id}`}>{open.matters.title ? `${open.matters.title} (${open.matters.reference})` : open.matters.reference}</Link></dd></>}
             <dt>Responsible</dt><dd>{members.name(open.assigned_to_membership_id)}</dd>
             {open.source_note && <><dt>Source</dt><dd>{open.source_note}</dd></>}
             {open.description && <><dt>Notes</dt><dd className="whitespace-pre-wrap">{open.description}</dd></>}
@@ -205,6 +206,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
             )}
             {canManage(open) && open.status === 'scheduled' && (
               <>
+                {open.event_type === 'hearing' && <Button className="col-span-2" variant={canVerify(open) ? 'outline' : 'default'} onClick={() => then(() => setAdjourning(open))}>Adjourn</Button>}
                 <Button variant="outline" onClick={() => then(() => setEditing(open))}>Edit</Button>
                 <Button variant="outline" onClick={() => then(() => setStatus(open, 'completed'))}>Mark completed</Button>
                 {canVerify(open) && open.verification_status !== 'disputed' && <Button variant="outline" onClick={() => then(() => setReview({ event: open, mode: 'dispute' }))}>Dispute date</Button>}
@@ -215,6 +217,24 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
         </Modal>
       )}
 
+      {adjourning && (
+        <FormDialog
+          title="Adjourn"
+          description={`${adjourning.title}, ${formatDateTime(adjourning.starts_at, adjourning.timezone)}`}
+          fields={[
+            { name: 'outcome', label: 'What happened in court?', type: 'textarea', required: true, minLength: 3, maxLength: 1500 },
+            { name: 'next', label: 'Next date and time', type: 'datetime-local', required: true, hint: `Times are in ${adjourning.timezone}.` },
+          ]}
+          initial={{ outcome: '', next: '' }}
+          submitLabel="Adjourn"
+          onSubmit={async (values, confirmed) => {
+            await diaryApi.adjourn(adjourning.id, { startsAt: fromLocalInput(values.next!, adjourning.timezone), allDay: false, outcome: values.outcome!, confirmed });
+            await refresh();
+            toast('Adjourned. The new date is in the diary.');
+          }}
+          onClose={() => setAdjourning(null)}
+        />
+      )}
       {editing && <DiaryDialog event={editing} onClose={() => setEditing(null)} />}
       {review && (
         <FormDialog

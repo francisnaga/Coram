@@ -12,9 +12,16 @@ export class HttpError extends Error {
 export type DatabaseError = { code?: string; message?: string };
 
 /** Map a Postgres/PostgREST error to a safe HTTP error. Raw messages are only forwarded for our own RPC validation errors. */
+const SAFE_REFUSALS: Record<string, string> = {
+  'Assignee must have active access to the linked matter': 'That person is not on this matter yet. Add them to the matter first, or choose someone who is.',
+  'Only a principal or administrator can assign an unlinked diary event to another member': 'Only a principal or administrator can put an entry with no matter in someone else’s diary.',
+  'You do not have work access to the selected matter': 'You do not have work access to that matter.',
+};
+
 export const toHttpError = (error: DatabaseError): HttpError => {
   switch (error.code) {
-    case '42501': return new HttpError(403, 'You are not authorised to perform this action.');
+    // A few of our own refusals say what to do; every other message stays private.
+    case '42501': return new HttpError(403, SAFE_REFUSALS[error.message ?? ''] ?? 'You are not authorised to perform this action.');
     case '22023': return new HttpError(400, error.message || 'The request is invalid.');
     case '22P02':
     case '23514': return new HttpError(400, 'The request is invalid.');

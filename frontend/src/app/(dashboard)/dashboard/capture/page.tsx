@@ -13,12 +13,12 @@ import { Input } from '@/components/ui/input';
 import { Badge, Select, toOptions } from '@/components/ui/kit';
 import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, tasksApi, workItemsApi } from '@/lib/api';
 import { buildGoogleCalendarUrl, downloadIcs, type CalendarEventInput } from '@/lib/calendar';
-import { getErrorMessage } from '@/lib/errors';
+import { getErrorMessage, needsConfirmation } from '@/lib/errors';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventType, MatterPriority, TaskStatus } from '@/types/api';
 
-type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'work_item' | 'update_task' | 'cancel_diary_event';
+type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'work_item' | 'update_task' | 'cancel_diary_event' | 'reschedule_diary_event' | 'adjourn_diary_event';
 type Item = {
   id: string;
   kind: ActionKind;
@@ -46,6 +46,7 @@ type Item = {
   draftRef?: string;
   error?: string;
   saving?: boolean;
+  confirmed?: boolean;
 };
 
 type Entry = {
@@ -73,6 +74,8 @@ const kindLabels: Record<ActionKind, string> = {
   work_item: 'Work queue item',
   update_task: 'Update task',
   cancel_diary_event: 'Cancel diary event',
+  reschedule_diary_event: 'Move diary entry',
+  adjourn_diary_event: 'Adjournment',
   ...eventTypeLabels,
 };
 
@@ -110,6 +113,7 @@ export default function ClerkPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState('');
+  const newClient = useRef('');
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const box = composer.current;
@@ -185,9 +189,10 @@ export default function ClerkPage() {
   const save = async (x: Item) => {
     const when = x.date ? fromLocalInput(x.time ? `${x.date}T${x.time}` : x.date, timezone) : undefined;
     const isDiary = x.kind !== 'task' && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'work_item' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event';
+    const moves = x.kind === 'reschedule_diary_event' || x.kind === 'adjourn_diary_event';
     if (isDiary && !when) return edit(x.id, { error: 'Add a date first.' });
     if (x.kind === 'update_task' && !x.taskId) return edit(x.id, { error: 'Select which task to update.' });
-    if (x.kind === 'cancel_diary_event' && !x.eventId) return edit(x.id, { error: 'Could not identify which event to cancel.' });
+    if ((x.kind === 'cancel_diary_event' || moves) && !x.eventId) return edit(x.id, { error: 'Could not tell which diary entry you mean. Name it and try again.' });
 
     edit(x.id, { saving: true, error: undefined });
     const title = x.title.trim().slice(0, 180);
@@ -225,9 +230,14 @@ export default function ClerkPage() {
         });
       } else if (x.kind === 'cancel_diary_event') {
         await diaryApi.update(x.eventId!, { status: 'cancelled' });
+      } else if (x.kind === 'reschedule_diary_event') {
+        await diaryApi.update(x.eventId!, { startsAt: when!, allDay: !x.time, location: x.location || undefined });
+      } else if (x.kind === 'adjourn_diary_event') {
+        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: x.source.slice(0, 1500) });
       } else if (x.kind === 'client') {
-        const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined });
+        const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined, confirmed: x.confirmed });
         savedId = res.data.data.id;
+        newClient.current = savedId;
       } else if (x.kind === 'matter') {
         const matterTypeId = x.matterTypeId || matterTypes[0]?.id;
         if (!matterTypeId) throw new Error('Create a matter type in settings first.');
@@ -235,7 +245,7 @@ export default function ClerkPage() {
           title,
           matterTypeId,
           priority: x.priority,
-          clientId: x.clientId || undefined,
+          clientId: x.clientId || newClient.current || undefined,
           description: x.source.slice(0, 2000),
         });
         savedId = res.data.data.id;
@@ -261,13 +271,14 @@ export default function ClerkPage() {
           location: x.location || undefined,
           sourceType: 'other',
           sourceNote: x.source.slice(0, 2000),
+          confirmed: x.confirmed,
         });
         savedId = res.data.data.id;
       }
 
       done(savedId);
     } catch (error) {
-      edit(x.id, { saving: false, error: getErrorMessage(error) });
+      edit(x.id, { saving: false, error: getErrorMessage(error), confirmed: needsConfirmation(error) });
     }
   };
 
@@ -293,6 +304,7 @@ export default function ClerkPage() {
       setEntries((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text: note.trim() || 'Sent a photo', imageUrl: previewUrl }]);
       scrollEnd();
     }
+    if (!items.some((x) => !x.savedId && x.kind === 'matter')) newClient.current = '';
     setWorking(image ? 'Reading photo' : 'Thinking');
     setProblem(null);
 
@@ -363,7 +375,7 @@ export default function ClerkPage() {
 
       if (readAuto() && found.length) {
         for (const x of found) {
-          const isSafe = !x.unsure && !isLegalDate(x.kind) && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event' && x.quoteVerified !== false;
+          const isSafe = !x.unsure && !isLegalDate(x.kind) && x.kind !== 'client' && x.kind !== 'matter' && x.kind !== 'update_task' && x.kind !== 'cancel_diary_event' && x.kind !== 'reschedule_diary_event' && x.kind !== 'adjourn_diary_event' && x.quoteVerified !== false;
           if (isSafe && (x.kind === 'task' || x.date)) await save(x);
         }
       }
@@ -663,7 +675,7 @@ export default function ClerkPage() {
                       {[
                         x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null,
                         x.location,
-                        x.memberId ? name(x.memberId) : null,
+                        x.memberId && x.kind !== 'client' && x.kind !== 'matter' ? name(x.memberId) : null,
                         matters.find((m) => m.value === x.matterId)?.label,
                       ].filter(Boolean).join(', ') || x.reason || 'Ready to save'}
                     </p>
@@ -682,7 +694,7 @@ export default function ClerkPage() {
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button size="sm" variant={waiting.length > 1 ? 'outline' : 'default'} onClick={() => void save(x)} disabled={x.saving || x.title.trim().length < 2}>
-                    {x.saving ? 'Saving…' : 'Approve'}
+                    {x.saving ? 'Saving…' : x.confirmed ? 'Save anyway' : 'Approve'}
                   </Button>
                   {!x.unsure && (
                     <Button size="sm" variant="outline" onClick={() => setEditing(editing === x.id ? '' : x.id)}>
@@ -761,7 +773,7 @@ export default function ClerkPage() {
         </ul>
       )}
 
-      <div ref={bottom} />
+      <div ref={bottom} className="scroll-mb-56" />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
       <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-5 lg:left-56 lg:px-6">

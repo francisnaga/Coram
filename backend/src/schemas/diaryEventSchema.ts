@@ -17,6 +17,7 @@ export const createDiaryEventSchema = z.object({
   sourceNote: z.string().trim().max(2000).optional(),
   matterId: z.string().uuid().optional(),
   assignedToMembershipId: z.string().uuid().optional(),
+  confirmed: z.boolean().optional(),
 }).superRefine((value, context) => {
   if (value.endsAt && new Date(value.endsAt).getTime() < new Date(value.startsAt).getTime()) {
     context.addIssue({ code: 'custom', path: ['endsAt'], message: 'End time cannot be before start time' });
@@ -48,6 +49,13 @@ export const updateDiaryEventSchema = z.object({
 }, {
   message: 'End time cannot be before start time',
   path: ['endsAt'],
+});
+
+export const adjournDiaryEventSchema = z.object({
+  startsAt: dateTime,
+  allDay: z.boolean().default(false),
+  outcome: z.string().trim().min(3).max(1500),
+  confirmed: z.boolean().optional(),
 });
 
 export const verifyDiaryEventSchema = z.object({
