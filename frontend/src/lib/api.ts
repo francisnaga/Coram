@@ -70,7 +70,13 @@ export const invitationsApi = {
 };
 export const clientsApi = {
   list: list<T.ClientRecord>('/clients'),
-  create: (data: T.ClientInput) => post('/clients', data),
+  create: async (data: T.ClientInput) => {
+    const name = data.name.trim().toLowerCase();
+    const found = await list<T.ClientRecord>('/clients')({ search: data.name.trim() });
+    if (found.data.some((c) => c.name.trim().toLowerCase() === name)
+      && !window.confirm(`A client called “${data.name.trim()}” already exists.\n\nSave another?`)) throw new Error('Not saved.');
+    return post('/clients', data);
+  },
   update: (id: string, data: Partial<T.ClientInput> & { archived?: boolean }) => patch(`/clients/${id}`, data),
 };
 export const mattersApi = {
