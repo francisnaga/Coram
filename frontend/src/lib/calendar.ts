@@ -99,6 +99,9 @@ export function buildIcsContent(events: CalendarEventInput[], calendarName = 'Co
     lines.push(`SUMMARY:${escapeIcs(event.title.trim())}`);
     if (event.location?.trim()) lines.push(`LOCATION:${escapeIcs(event.location.trim())}`);
     lines.push(`DESCRIPTION:${escapeIcs(composeDetails(event))}`);
+    for (const trigger of range.allDay ? ['-PT15H'] : ['-P1D', '-PT2H']) {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeIcs(event.title.trim())}`, `TRIGGER:${trigger}`, 'END:VALARM');
+    }
     lines.push('END:VEVENT');
   }
 

@@ -88,7 +88,17 @@ export function TaskList({ tasks }: { tasks: TaskRecord[] }) {
     try {
       await tasksApi.update(task.id, { status: 'completed' });
       await refresh();
-      toast('Task completed.');
+      toast(`Completed “${task.title}”.`, 'success', {
+        label: 'Undo',
+        run: async () => {
+          try {
+            await tasksApi.update(task.id, { status: task.status });
+            await refresh();
+          } catch (error) {
+            toast(getErrorMessage(error), 'error');
+          }
+        },
+      });
     } catch (error) {
       toast(getErrorMessage(error), 'error');
     } finally {

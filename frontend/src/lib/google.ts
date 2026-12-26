@@ -1,10 +1,10 @@
 /**
- * Read-only Gmail access from the browser (Google Identity Services).
+ * Read-only Gmail and Google Calendar entries from the browser (Google Identity Services).
  * The token lasts about an hour, stays in this tab, and is never stored on the server.
  */
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
 const KEY = 'coram.google';
-const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events';
 
 type TokenResponse = { access_token?: string; expires_in?: number; error?: string };
 type Gis = { accounts: { oauth2: {
@@ -50,3 +50,22 @@ export const disconnectGoogle = () => {
   if (token) gis()?.accounts.oauth2.revoke(token);
   try { window.sessionStorage.removeItem(KEY); } catch { /* ignore */ }
 };
+
+export async function addToGoogleCalendar(event: { title: string; start: string; allDay: boolean; location?: string; description?: string }) {
+  const token = googleToken();
+  if (!token) throw new Error('Connect Google again from the + button.');
+  const day = (plus: number) => new Date(Date.parse(event.start) + plus * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Africa/Lagos' });
+  const reply = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      summary: event.title,
+      location: event.location,
+      description: event.description,
+      start: event.allDay ? { date: day(0) } : { dateTime: event.start },
+      end: event.allDay ? { date: day(1) } : { dateTime: new Date(Date.parse(event.start) + 3_600_000).toISOString() },
+      reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 1440 }, { method: 'popup', minutes: 120 }] },
+    }),
+  });
+  if (!reply.ok) throw new Error('Google Calendar refused. Connect Google again and allow the calendar.');
+}

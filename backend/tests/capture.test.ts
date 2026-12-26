@@ -305,13 +305,13 @@ test('a quote built from earlier typed turns is not flagged, and saved cards rea
     return realFetch(input, init);
   }) as typeof fetch;
   const res = await callCapture({
-    text: 'Conference Room A', today: '2026-12-25', autoSave: true,
+    text: 'Conference Room A', today: '2026-12-25',
     history: [{ role: 'user', text: 'Tomorrow at 10:00 AM' }],
     pending: [{ draftRef: 'D1', kind: 'appointment', title: 'Prep session', saved: true }],
   }, 'good');
   const payload = await res.json() as { data: { quoteVerified?: boolean }[] };
   assert.equal(payload.data[0]?.quoteVerified, true);
-  assert.ok(sent.includes('Auto-save is on'));
+  assert.ok(sent.includes('NOT saved until the person approves'));
   assert.ok(sent.includes('saved\\":true'));
 });
 

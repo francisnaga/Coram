@@ -27,6 +27,15 @@ export const writeActiveFirm = (id: string | null) => {
 
 export const api = axios.create({ baseURL: process.env.NEXT_PUBLIC_API_URL || '/api', timeout: 30_000 });
 
+// How many requests are in flight, for the progress bar at the top of the screen.
+let inFlight = 0;
+const busyListeners = new Set<() => void>();
+const count = (by: number) => { inFlight = Math.max(0, inFlight + by); busyListeners.forEach((run) => run()); };
+export const subscribeBusy = (run: () => void) => { busyListeners.add(run); return () => { busyListeners.delete(run); }; };
+export const readBusy = () => inFlight > 0;
+api.interceptors.request.use((config) => { count(1); return config; });
+api.interceptors.response.use((response) => { count(-1); return response; }, (error) => { count(-1); return Promise.reject(error); });
+
 api.interceptors.request.use(async (config) => {
   const { data: { session } } = await createClient().auth.getSession();
   if (session?.access_token) config.headers.Authorization = `Bearer ${session.access_token}`;
@@ -89,11 +98,13 @@ export const workItemsApi = {
 };
 export const tasksApi = {
   list: list<T.TaskRecord>('/tasks'),
+  get: (id: string) => get<T.TaskRecord>(`/tasks/${id}`)(),
   create: (data: T.TaskInput) => post('/tasks', data),
   update: (id: string, data: T.TaskUpdateInput) => patch(`/tasks/${id}`, data),
 };
 export const diaryApi = {
   list: list<T.DiaryEventRecord>('/diary'),
+  get: (id: string) => get<T.DiaryEventRecord>(`/diary/${id}`)(),
   create: (data: T.DiaryEventInput) => post('/diary', data),
   update: (id: string, data: T.DiaryEventUpdateInput) => patch(`/diary/${id}`, data),
   verify: (id: string, verificationNote: string) => post(`/diary/${id}/verify`, { verificationNote }),

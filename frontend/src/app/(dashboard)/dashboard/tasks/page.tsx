@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useState } from 'react';
 import { Plus } from 'lucide-react';
+import { Incoming } from '@/components/records/incoming';
 import { TaskDialog, TaskList, taskStatusLabels } from '@/components/records/tasks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ export default function TasksPage() {
           <option value="unscheduled">No due date</option>
         </Select>
       </div>
+      <Incoming />
       <Panel>
         {list.isLoading ? <Loading /> : list.isError ? <Failed error={list.error} retry={() => void list.refetch()} />
           : list.rows.length === 0 ? <Empty title="No tasks here">Change the filters, or create a task.</Empty>

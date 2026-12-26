@@ -6,8 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { TaskList } from '@/components/records/tasks';
 import { EventList } from '@/components/records/diary';
 import { Empty, Failed, Loading, PageHeader, Panel } from '@/components/ui/kit';
-import { diaryApi, tasksApi, workItemsApi } from '@/lib/api';
-import { dayKey, formatDateTime, fromLocalInput } from '@/lib/format';
+import { diaryApi, tasksApi } from '@/lib/api';
+import { dayKey, fromLocalInput } from '@/lib/format';
 import { useWorkspace } from '@/lib/workspace';
 import type { Page } from '@/types/api';
 
@@ -43,41 +43,22 @@ export default function OverviewPage() {
   const to = fromLocalInput(`${today}T23:59`, timezone);
 
   const todays = useQuery({ queryKey: ['diary', 'today', today], queryFn: () => diaryApi.list({ from, to, status: 'scheduled' }) });
-  const unverified = useQuery({ queryKey: ['diary', 'unverified'], queryFn: () => diaryApi.list({ verificationStatus: 'unverified', status: 'scheduled', limit: 5 }) });
+  const soonTo = new Date(Date.parse(to) + 7 * 86_400_000).toISOString();
+  const soon = useQuery({ queryKey: ['diary', 'soon', today], queryFn: () => diaryApi.list({ from: new Date(Date.parse(to) + 60_000).toISOString(), to: soonTo, status: 'scheduled', limit: 20 }) });
   const overdue = useQuery({ queryKey: ['tasks', 'overdue'], queryFn: () => tasksApi.list({ due: 'overdue', limit: 5 }) });
-  const todayRows = (todays.data as unknown as { data?: { id: string }[] } | { id: string }[] | undefined);
-  const todayIds = new Set((Array.isArray(todayRows) ? todayRows : todayRows?.data ?? []).map((row) => row.id));
-  const queue = useQuery({ queryKey: ['work-items', 'overview'], queryFn: () => workItemsApi.list({ status: 'active', limit: 5 }) });
 
   return (
     <>
       <PageHeader title="Today" />
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Section title="Court diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">
+        <Section title="Diary" href="/dashboard/diary" query={todays} empty="Nothing scheduled today">
           {(rows) => <EventList events={rows} days={false} />}
         </Section>
         <Section title="Overdue tasks" href="/dashboard/tasks" query={overdue} empty="Nothing overdue" hideIfEmpty>
           {(rows) => <TaskList tasks={rows} />}
         </Section>
-        <Section title="Unverified dates" href="/dashboard/diary" query={unverified} empty="No other unverified dates">
-          {(rows) => rows.every((row) => todayIds.has(row.id)) ? <p className="p-4 text-sm text-muted-foreground">Today’s dates are in the court diary above.</p> : <EventList events={rows.filter((row) => !todayIds.has(row.id))} />}
-        </Section>
-        <Section title="Work queue" href="/dashboard/work-queue" query={queue} empty="" hideIfEmpty>
-          {(rows) => (
-            <ul className="divide-y divide-border">
-              {rows.map((item) => (
-                <li key={item.id}>
-                  <Link href="/dashboard/work-queue" className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{item.title}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{formatDateTime(item.received_at, timezone)}</p>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+        <Section title="Next 7 days" href="/dashboard/diary" query={soon} empty="Nothing in the next 7 days">
+          {(rows) => <EventList events={rows} />}
         </Section>
       </div>
     </>

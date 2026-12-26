@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { Camera, CalendarPlus, Check, ChevronRight, ExternalLink, History, FileAudio, ImageUp, Mail, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
+import { Camera, CalendarPlus, Check, ChevronRight, History, FileAudio, ImageUp, Mail, Mic, Plus, Send, Square, Trash2, Undo2, X } from 'lucide-react';
 import { Mark } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
@@ -10,10 +10,12 @@ import { eventTypeLabels, isLegalDate } from '@/components/records/diary';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Badge, ConfirmDialog, Select, toOptions } from '@/components/ui/kit';
+import { Badge, ConfirmDialog, Select, Spinner, toOptions } from '@/components/ui/kit';
+import { useToast } from '@/components/ui/toast';
+import { splitAudio } from '@/lib/audio';
 import { api, captureThreadsApi, clientsApi, diaryApi, mattersApi, membersApi, readActiveFirm, tasksApi } from '@/lib/api';
-import { buildGoogleCalendarUrl, downloadIcs, type CalendarEventInput } from '@/lib/calendar';
-import { connectGoogle, disconnectGoogle, GOOGLE_CLIENT_ID, googleToken, loadGoogle } from '@/lib/google';
+import { downloadIcs, type CalendarEventInput } from '@/lib/calendar';
+import { addToGoogleCalendar, connectGoogle, disconnectGoogle, GOOGLE_CLIENT_ID, googleToken, loadGoogle } from '@/lib/google';
 import { getErrorMessage, needsConfirmation } from '@/lib/errors';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
@@ -102,12 +104,12 @@ const taskStatuses: Record<TaskStatus, string> = {
 };
 
 const DIARY_CHANGES: ActionKind[] = ['cancel_diary_event', 'reschedule_diary_event', 'adjourn_diary_event', 'complete_diary_event', 'verify_diary_event'];
-const AUTO_KINDS: ActionKind[] = ['task', 'appointment', 'meeting', 'follow_up'];
 /** Changes to people and files have no date of their own. */
 const NO_DATE: ActionKind[] = ['client', 'matter', 'update_matter', 'add_party', 'update_client', 'archive_client', 'invite_member', 'cancel_diary_event', 'complete_diary_event', 'verify_diary_event'];
 const isEntry = (kind: ActionKind) => Object.hasOwn(eventTypeLabels, kind);
-const canUndo = (x: Item) => x.kind === 'task' || isEntry(x.kind) || x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event'
-  || x.kind === 'archive_client' || (Boolean(x.before) && (x.kind === 'update_task' || x.kind === 'reschedule_diary_event' || x.kind === 'update_matter'));
+// A change to something already saved needs its earlier values: without them, Undo would remove the record.
+const canUndo = (x: Item) => (x.updates ? Boolean(x.before) : x.kind === 'task' || isEntry(x.kind) || x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event'
+  || x.kind === 'archive_client' || (Boolean(x.before) && (x.kind === 'update_task' || x.kind === 'reschedule_diary_event' || x.kind === 'update_matter' || x.kind === 'update_client')));
 
 /** The open conversation survives moving between screens and reloading. */
 const sessionKey = () => `coram.clerk.${readActiveFirm() ?? ''}`;
@@ -128,11 +130,6 @@ const saveFile = (name: string, content: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-const AUTO_KEY = 'coram.autoSave';
-const AUTO_EVENT = 'coram:auto-save';
-const readAuto = () => { try { return window.localStorage.getItem(AUTO_KEY) === 'on'; } catch { return false; } };
-const subscribeAuto = (onChange: () => void) => { window.addEventListener(AUTO_EVENT, onChange); return () => window.removeEventListener(AUTO_EVENT, onChange); };
-
 async function shrink(file: File) {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
@@ -149,7 +146,7 @@ export default function ClerkPage() {
   const matters = useMatterOptions().data ?? [];
   const matterTypes = useQuery({ queryKey: ['matter-types'], queryFn: mattersApi.types }).data ?? [];
   const refresh = useRefresh();
-  const auto = useSyncExternalStore(subscribeAuto, readAuto, () => false);
+  const toast = useToast();
 
   const [restored] = useState(readSession);
   const [items, setItems] = useState<Item[]>(() => restored.items.map((x) => ({ ...x, saving: false })));
@@ -258,7 +255,13 @@ export default function ClerkPage() {
     try {
       let savedId = x.taskId ?? x.eventId ?? x.clientId ?? x.matterId ?? '';
       // Remember how things were, so Undo can put them back.
-      if (x.kind === 'update_task' && x.taskId) {
+      if (x.updates && x.kind === 'task') {
+        const task = await tasksApi.get(x.updates);
+        before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title };
+      } else if (x.updates) {
+        const event = await diaryApi.get(x.updates);
+        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title };
+      } else if (x.kind === 'update_task' && x.taskId) {
         const task = (await api.get<{ data: { status: string; priority: string; due_at: string | null; title: string } }>(`/tasks/${x.taskId}`)).data.data;
         before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title };
       } else if (x.kind === 'reschedule_diary_event') {
@@ -267,6 +270,9 @@ export default function ClerkPage() {
       } else if (x.kind === 'update_matter') {
         const matter = await mattersApi.get(x.matterId);
         before = { status: matter.status, priority: matter.priority };
+      } else if (x.kind === 'update_client' && x.clientId) {
+        const client = (await clientsApi.list({ search: title })).data.find((c) => c.id === x.clientId);
+        if (client) before = { contact: client.contact_info };
       }
       if (x.updates) {
         if (x.kind === 'task') {
@@ -287,7 +293,7 @@ export default function ClerkPage() {
         savedId = res.data.data.id;
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.taskId!, {
-          title: title || undefined,
+          title: x.detail?.trim().slice(0, 180) || undefined,
           // "normal" is also the unset value, so it never overwrites a higher priority.
           priority: x.priority === 'normal' ? undefined : x.priority,
           dueAt: when,
@@ -363,7 +369,11 @@ export default function ClerkPage() {
     edit(x.id, { saving: true, error: undefined });
     try {
       const was = x.before ?? {};
-      if (x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event') {
+      if (x.updates && x.kind === 'task') {
+        await tasksApi.update(x.savedId, { title: was.title!, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null });
+      } else if (x.updates) {
+        await diaryApi.update(x.savedId, { title: was.title!, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '' });
+      } else if (x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event') {
         await diaryApi.update(x.savedId, { status: 'scheduled' });
       } else if (x.kind === 'reschedule_diary_event') {
         await diaryApi.update(x.savedId, { startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? undefined });
@@ -371,12 +381,15 @@ export default function ClerkPage() {
         await tasksApi.update(x.savedId, { title: was.title!, status: was.status as TaskStatus, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null });
       } else if (x.kind === 'update_matter') {
         await mattersApi.update(x.savedId, { status: was.status as MatterStatus, priority: was.priority as MatterPriority });
+      } else if (x.kind === 'update_client') {
+        await clientsApi.update(x.savedId, { contact_info: was.contact ?? '' });
       } else if (x.kind === 'archive_client') {
         await clientsApi.update(x.savedId, { archived: false });
       } else {
         await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
       }
       setItems((all) => all.filter((y) => y.id !== x.id && y.replaces !== x.id));
+      toast('Undone.');
       void refresh();
     } catch (error) {
       edit(x.id, { saving: false, error: getErrorMessage(error) });
@@ -401,7 +414,7 @@ export default function ClerkPage() {
           activeThreadId = created.id;
           setThreadId(created.id);
         } catch {
-          // Thread persistence is best-effort; never block Clerk action.
+          // Thread persistence is best-effort; never block the assistant.
         }
       }
       // Saved tasks and diary entries go too, so "add a location" changes them instead of adding a copy.
@@ -412,7 +425,6 @@ export default function ClerkPage() {
         text: note,
         image,
         pending,
-        autoSave: readAuto(),
         today,
         ...(activeThreadId ? { threadId: activeThreadId } : {}),
         ...(historyPayload.length ? { history: historyPayload } : {}),
@@ -459,12 +471,6 @@ export default function ClerkPage() {
       setTranscript(null);
       scrollEnd();
 
-      if (readAuto() && found.length) {
-        for (const x of found) {
-          const isSafe = !x.unsure && !x.review && AUTO_KINDS.includes(x.kind) && x.quoteVerified !== false;
-          if (isSafe && (x.kind === 'task' || x.date)) await save(x);
-        }
-      }
     } catch (error) {
       setProblem({ message: getErrorMessage(error), retry: () => void read(note, image, previewUrl) });
     } finally {
@@ -492,23 +498,40 @@ export default function ClerkPage() {
     }
   };
 
+  // Long recordings are cut into small pieces on the phone and transcribed one at a time.
   const upload = async (file?: File) => {
     if (!file) return;
     setProblem(null);
-    const byExtension: Record<string, string> = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/mp4', mp3: 'audio/mpeg', mpeg: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', webm: 'audio/webm', flac: 'audio/flac' };
-    const type = byExtension[file.name.split('.').pop()?.toLowerCase() ?? ''];
-    if (!type) return setProblem({ message: 'Use an audio file: m4a, mp3, ogg, opus, wav or webm.' });
-    if (file.size > 4_000_000) return setProblem({ message: 'That file is over 4 MB (roughly 8 minutes of a phone recording). Trim it or send it in parts.' });
-    setWorking(`Transcribing ${file.name}`);
+    setTranscript(null);
+    setWorking(`Opening ${file.name}`);
     try {
-      const { data } = await api.post<{ data: { text: string } }>('/capture/transcribe', file, { headers: { 'Content-Type': type }, timeout: 70_000 });
-      if (!data.data.text) setProblem({ message: 'No speech heard in that file.' });
-      else setTranscript({ name: file.name.replace(/\.[^.]+$/, ''), text: data.data.text });
+      const pieces = await splitAudio(file);
+      const words: string[] = [];
+      for (const [i, piece] of pieces.entries()) {
+        setWorking(pieces.length > 1 ? `Transcribing part ${i + 1} of ${pieces.length}` : `Transcribing ${file.name}`);
+        const { data } = await api.post<{ data: { text: string } }>('/capture/transcribe', piece, { headers: { 'Content-Type': piece.type }, timeout: 70_000 });
+        words.push(data.data.text);
+      }
+      const text = words.join(' ').trim();
+      if (!text) setProblem({ message: 'No speech heard in that file.' });
+      else setTranscript({ name: file.name.replace(/\.[^.]+$/, ''), text });
       scrollEnd();
     } catch (error) {
       setProblem({ message: getErrorMessage(error), retry: () => void upload(file) });
     } finally {
       setWorking('');
+    }
+  };
+
+  const toCalendar = async (x: Item, event: CalendarEventInput) => {
+    if (!googleToken()) return downloadIcs([event], `${x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'coram-event'}.ics`);
+    edit(x.id, { saving: true, error: undefined });
+    try {
+      await addToGoogleCalendar({ title: x.title, start: event.startsAt, allDay: Boolean(event.allDay), location: x.location, description: x.source });
+      edit(x.id, { saving: false });
+      toast('Added to Google Calendar.');
+    } catch (error) {
+      edit(x.id, { saving: false, error: getErrorMessage(error) });
     }
   };
 
@@ -576,7 +599,7 @@ export default function ClerkPage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-52 lg:pb-32">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Clerk</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Assistant</h1>
           <button
             type="button"
             onClick={() => setThreadsOpen(true)}
@@ -592,20 +615,6 @@ export default function ClerkPage() {
             </Button>
           )}
         </div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Auto-save</span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={auto}
-            className="peer sr-only"
-            onChange={(e) => {
-              try { window.localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* ignore */ }
-              window.dispatchEvent(new Event(AUTO_EVENT));
-            }}
-          />
-          <span aria-hidden="true" className="relative h-6 w-10 rounded-full bg-input transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
-        </label>
       </div>
 
       {/* Empty prompt */}
@@ -772,11 +781,11 @@ export default function ClerkPage() {
                 </div>
 
                 {x.unsure && <p className="text-sm text-warning">{x.unsure}</p>}
-                {x.was && <p className="text-xs text-muted-foreground">Currently {x.was}</p>}
+                {x.was && <p className="text-xs text-muted-foreground">Currently {formatDate(`${x.was.slice(0, 10)}T12:00:00Z`, 'UTC')} at {x.was.slice(11)}</p>}
 
                 {isExpanded ? (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <Input className="sm:col-span-2" aria-label="Title" readOnly={Boolean(x.was)} value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
+                    <Input className="sm:col-span-2" aria-label="Title" readOnly={Boolean(x.was) || x.kind === 'update_task'} value={x.title} onChange={(e) => edit(x.id, { title: e.target.value })} />
                     {!NO_DATE.includes(x.kind) && (
                       <>
                         <label className="block min-w-0 space-y-1 text-xs text-muted-foreground">
@@ -825,7 +834,7 @@ export default function ClerkPage() {
                         x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null,
                         x.location,
                         x.memberId && !NO_DATE.includes(x.kind) ? name(x.memberId) : null,
-                        x.detail,
+                        x.kind === 'update_task' && x.detail ? `Rename to “${x.detail}”` : x.detail,
                         x.kind === 'invite_member' || x.kind === 'update_client' ? x.contactInfo : null,
                         matters.find((m) => m.value === x.matterId)?.label,
                       ].filter(Boolean).join(', ') || x.reason || 'Ready to save'}
@@ -845,7 +854,7 @@ export default function ClerkPage() {
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button size="sm" variant={waiting.length > 1 ? 'outline' : 'default'} onClick={() => void save(x)} disabled={x.saving || x.title.trim().length < 2}>
-                    {x.saving ? 'Saving…' : x.confirmed ? 'Save anyway' : 'Approve'}
+                    {x.saving && <Spinner />}{x.confirmed ? 'Save anyway' : 'Approve'}
                   </Button>
                   {!x.unsure && (
                     <Button size="sm" variant="outline" onClick={() => setEditing(editing === x.id ? '' : x.id)}>
@@ -879,37 +888,22 @@ export default function ClerkPage() {
                   description: x.source,
                 }
               : null;
-            const googleUrl = calEvent ? buildGoogleCalendarUrl(calEvent) : null;
             return (
               <li key={x.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
                 <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium break-words">{x.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {[kindLabels[x.kind], x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
+                    {['Saved', kindLabels[x.kind].toLowerCase(), x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
                   </p>
+                  {x.error && <p role="alert" className="text-xs text-destructive">{x.error}</p>}
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
                   {calEvent && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => downloadIcs([calEvent], `${x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'coram-event'}.ics`)}
-                        aria-label={`Add ${x.title} to calendar`}
-                      >
-                        <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        Phone calendar
-                      </Button>
-                      {googleUrl && (
-                        <Button asChild variant="ghost" size="sm">
-                          <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add ${x.title} to Google Calendar`}>
-                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            Google Calendar
-                          </a>
-                        </Button>
-                      )}
-                    </>
+                    <Button variant="outline" size="sm" disabled={x.saving} onClick={() => void toCalendar(x, calEvent)}>
+                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Add to calendar
+                    </Button>
                   )}
                   {canUndo(x) && (
                     <Button variant="ghost" size="sm" disabled={x.saving} onClick={() => void undo(x)}>
@@ -965,7 +959,7 @@ export default function ClerkPage() {
               {GOOGLE_CLIENT_ID && (
                 <button type="button" onClick={() => void gmail()} className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-sm hover:bg-muted">
                   <Mail className="h-4 w-4 text-muted-foreground" />
-                  {mail ? 'Disconnect Gmail' : 'Connect Gmail'}
+                  {mail ? 'Disconnect Google' : 'Connect Google'}
                 </button>
               )}
             </div>

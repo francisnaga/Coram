@@ -13,7 +13,7 @@ Built for real chambers: clear records, accountable work and fewer things slippi
 - **Firm workspaces** — keep each firm's operational data within its own tenant boundary.
 - **Client register** — maintain a searchable record of clients.
 - **Matter management** — organise matters, parties, assignments, references and activity history.
-- **Work queue** — capture incoming work, triage it and convert it into assigned tasks.
+- **Assistant** — type, speak, or send a photo, recording or email; it proposes changes and nothing is saved until approved.
 - **Tasks** — track ownership, priority, due dates and completion.
 - **Court diary** — record hearings, filing deadlines, appointments and follow-ups, with source notes and verification status.
 - **Staff and access** — invite colleagues, set roles and grant access matter by matter.
@@ -101,6 +101,15 @@ npm run dev
 ```
 
 In development the web app proxies `/api` to the API on port 5000. Never commit environment files or place server secrets in browser-exposed variables.
+
+### Gmail and Google Calendar (optional)
+
+1. In Google Cloud Console, enable the Gmail API and the Google Calendar API.
+2. Configure the OAuth consent screen in testing mode and add each lawyer's address as a test user.
+3. Create a Web application OAuth client and add the site's address under Authorised JavaScript origins.
+4. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` on the frontend and redeploy.
+
+The browser talks to Google directly. Coram's server stores no Google token, so each connection lasts about an hour and nothing runs in the background.
 
 ## Database and deployment
 

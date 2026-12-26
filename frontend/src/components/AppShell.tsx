@@ -4,23 +4,24 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, ClipboardList, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Mic, Search, Settings, Users } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Search, Settings, Users } from 'lucide-react';
+import { useLinkStatus } from 'next/link';
 import { Brand } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
-import { Failed, Select } from './ui/kit';
-import { firmsApi, readActiveFirm, subscribeActiveFirm, writeActiveFirm } from '@/lib/api';
+import { Button } from './ui/button';
+import { Failed, Loading, Select, Spinner } from './ui/kit';
+import { firmsApi, readActiveFirm, readBusy, subscribeActiveFirm, subscribeBusy, writeActiveFirm } from '@/lib/api';
 import { createClient } from '@/lib/supabase';
 import { roleLabels, useMatterOptions, WorkspaceContext } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 
 const navigation = [
   { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Clerk', href: '/dashboard/capture', icon: Mic },
+  { name: 'Assistant', href: '/dashboard/capture', icon: MessageCircle },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
-  { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
@@ -36,7 +37,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
             <li key={item.href}>
               <Link href={item.href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
                 className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium', active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}>
-                <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <NavIcon icon={item.icon} className="h-4 w-4" />
                 {item.name}
               </Link>
             </li>
@@ -49,13 +50,26 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 
 const tabs = [
   { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Clerk', href: '/dashboard/capture', icon: MessageCircle },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
+  { name: 'Assistant', href: '/dashboard/capture', icon: MessageCircle },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
+  { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
 ];
 
+/** Spins as soon as the link is tapped, so a slow page never looks like a dead button. */
+function NavIcon({ icon: Icon, className }: { icon: typeof Menu; className: string }) {
+  const { pending } = useLinkStatus();
+  if (pending) return <span className={cn('flex shrink-0 items-center justify-center', className)}><Spinner /></span>;
+  return <Icon className={cn('shrink-0', className)} aria-hidden="true" />;
+}
+
+function ProgressBar() {
+  const busy = useSyncExternalStore(subscribeBusy, readBusy, () => false);
+  return busy ? <div role="progressbar" aria-label="Working" className="progress fixed inset-x-0 top-0 z-[300] h-0.5" /> : null;
+}
+
 /** Floating Claude-style rounded pill bottom navigation on mobile. */
-function TabBar({ onMore }: { onMore: () => void }) {
+function TabBar() {
   const pathname = usePathname();
   return (
     <div className="tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
@@ -77,19 +91,11 @@ function TabBar({ onMore }: { onMore: () => void }) {
                   : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
               )}
             >
-              <tab.icon className={cn('h-6 w-6', active && 'stroke-[2.25]')} aria-hidden="true" />
+              <NavIcon icon={tab.icon} className={cn('h-6 w-6', active && 'stroke-[2.25]')} />
               {tab.name}
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={onMore}
-          className="flex h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-xs leading-none text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-        >
-          <Menu className="h-6 w-6" aria-hidden="true" />
-          More
-        </button>
       </nav>
     </div>
   );
@@ -133,6 +139,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const selected = useSyncExternalStore(subscribeActiveFirm, readActiveFirm, () => undefined);
   const [menu, setMenu] = useState(false);
   const [switcher, setSwitcher] = useState(false);
+  const [leaving, setLeaving] = useState<'ask' | 'going' | null>(null);
 
   const list = firms.data;
   const firm = list?.find((item) => item.id === selected) ?? (list?.length === 1 ? list[0] : undefined);
@@ -159,7 +166,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const askSignOut = () => { setMenu(false); setLeaving('ask'); };
   const signOut = async () => {
+    setLeaving('going');
     await createClient().auth.signOut();
     writeActiveFirm(null);
     queryClient.clear();
@@ -175,15 +184,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   if (firms.isError) return <main className="mx-auto max-w-md py-20"><Failed error={firms.error} retry={() => void firms.refetch()} /></main>;
-  if (!firm || firm.id !== selected || !list) return <p role="status" className="p-8 text-sm text-muted-foreground">Opening workspace…</p>;
+  // The page's own shape while the firm loads, not a line of text on a blank screen.
+  if (!firm || firm.id !== selected || !list) {
+    return (
+      <div className="lg:pl-56">
+        <div className="flex h-12 items-center border-b border-border px-4"><div className="h-4 w-40 animate-pulse rounded bg-muted" /></div>
+        <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6"><div className="h-9 w-32 animate-pulse rounded-md bg-muted" /><div className="mt-4"><Loading /></div></div>
+      </div>
+    );
+  }
 
   return (
     <WorkspaceContext.Provider value={{ firm, firms: list }}>
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
+      <ProgressBar />
       <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border bg-background p-3 lg:flex">
         <Link href="/dashboard" className="px-2 py-1"><Brand /></Link>
         <Nav />
-        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
       </aside>
       <div className="lg:pl-56">
         <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
@@ -196,11 +214,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
           <div className="ml-auto flex items-center gap-1">
             <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><Search className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"><Menu className="h-5 w-5" /></button>
           </div>
         </header>
         <main id="content" className="mx-auto max-w-5xl space-y-6 px-4 pb-24 pt-6 sm:px-6 lg:pb-10">{children}</main>
       </div>
-      <TabBar onMore={() => setMenu(true)} />
+      <TabBar />
       {menu && (
         <Modal open onClose={() => setMenu(false)} title="Menu" description={roleLabels[firm.membership.role]}>
           <ul className="space-y-1">
@@ -213,7 +232,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </li>
             ))}
           </ul>
-          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" onClick={() => setMenu(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex h-14 w-full items-center gap-3 rounded-xl px-3 text-base text-destructive active:bg-muted"><LogOut className="h-5 w-5" />Sign out</button></div>
+        </Modal>
+      )}
+      {leaving && (
+        <Modal open onClose={() => setLeaving(null)} title="Sign out?" description="You will need your email and password to get back in.">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setLeaving(null)} disabled={leaving === 'going'}>Stay signed in</Button>
+            <Button onClick={() => void signOut()} disabled={leaving === 'going'}>{leaving === 'going' && <Spinner />}Sign out</Button>
+          </div>
         </Modal>
       )}
       {switcher && <Switcher onClose={() => setSwitcher(false)} />}

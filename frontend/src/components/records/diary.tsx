@@ -164,7 +164,7 @@ export function EventList({ events, days = true }: { events: DiaryEventRecord[];
                 <span className="w-12 shrink-0 self-start text-sm font-semibold">{event.all_day ? 'All day' : formatTime(event.starts_at, event.timezone)}</span>
                 <span className="min-w-0 flex-1">
                   <span className={`block text-sm font-semibold break-words ${off ? 'text-muted-foreground line-through' : ''}`}>{event.title}</span>
-                  <span className="block text-xs text-muted-foreground break-words">{[event.matters?.title, event.location || eventTypeLabels[event.event_type]].filter(Boolean).join(' · ')}</span>
+                  <span className="block text-xs text-muted-foreground break-words">{[event.matters?.title, event.location || eventTypeLabels[event.event_type]].filter(Boolean).join(', ')}</span>
                   {!off && event.verification_status === 'unverified' && <span className="block text-xs text-warning">Date not verified</span>}
                   {!off && event.verification_status === 'disputed' && <span className="block text-xs text-destructive">Date disputed</span>}
                 </span>

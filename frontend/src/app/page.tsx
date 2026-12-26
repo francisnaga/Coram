@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 const features = [
   ['Matters', 'One file per matter, with parties, activity and access limited to the people assigned to it.'],
   ['Diary', 'Hearings and filing deadlines keep their source and stay marked unverified until a lawyer confirms them.'],
-  ['Work queue and tasks', 'Triage what comes in, assign it, and see what is overdue.'],
+  ['Tasks', 'Assign work to staff and see what is overdue.'],
 ];
 
 export default function Home() {

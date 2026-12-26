@@ -46,6 +46,10 @@ export function Panel({ title, action, children, className }: { title?: string; 
   );
 }
 
+export function Spinner() {
+  return <span aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" />;
+}
+
 export function Loading() {
   return (
     <div className="space-y-3 p-4" role="status" aria-label="Loading">
@@ -170,7 +174,7 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
         {error && <p role="alert" className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : warned ? 'Save anyway' : submitLabel}</Button>
+          <Button type="submit" disabled={busy}>{busy && <Spinner />}{warned ? 'Save anyway' : submitLabel}</Button>
           {actions?.map((action) => <Button key={action.label} type="button" variant="ghost" className="sm:mr-auto sm:order-first" onClick={action.run} disabled={busy}>{action.label}</Button>)}
         </div>
       </form>
