@@ -6,6 +6,7 @@ import { requireFirmContext } from '../middleware/firmContext';
 import { firmContext, HttpError } from '../lib/http';
 import { searchMail } from '../lib/gmail';
 import { lookUp, lookUpTool, mailTool, type LookUp } from '../lib/lookup';
+import { spokenText } from '../lib/speech';
 import { extractPatternFacts, hasIllegibleMarker, verifyQuoteInText } from '../lib/docproof';
 
 const input = z.object({
@@ -339,15 +340,19 @@ router.post('/transcribe', requireAuth, requireFirmContext, limited,
     const names = [...people.map(nameOf), ...matters.flatMap((m) => (m.matter_parties ?? []).map((p) => p.party_name))];
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(req.body)], { type }), `note.${ext}`);
-    form.append('model', process.env.TRANSCRIBE_MODEL || 'whisper-large-v3-turbo');
+    const model = process.env.TRANSCRIBE_MODEL || 'whisper-large-v3-turbo';
+    form.append('model', model);
+    // Whisper can say how sure it is of each stretch; other models only return text.
+    if (model.includes('whisper')) form.append('response_format', 'verbose_json');
     form.append('language', 'en');
-    form.append('prompt', clean(`Nigerian law office note. ${[...new Set(names)].join(', ')}`).slice(0, 600));
+    const hint = clean([...new Set(names)].join(', ')).slice(0, 600);
+    form.append('prompt', hint);
     const reply = await fetch(process.env.TRANSCRIBE_URL || 'https://api.groq.com/openai/v1/audio/transcriptions', {
       method: 'POST', signal: AbortSignal.timeout(60_000), headers: { authorization: `Bearer ${key}` }, body: form,
     });
     if (!reply.ok) throw new HttpError(502, 'The transcription service did not respond. Try again.');
-    const body = await reply.json() as { text?: unknown };
-    res.json({ data: { text: typeof body.text === 'string' ? body.text.trim().slice(0, 40_000) : '' } });
+    const body = await reply.json() as { text?: unknown; segments?: unknown };
+    res.json({ data: { text: spokenText(body, hint).slice(0, 40_000) } });
   });
 
 // Persistent multi-turn Clerk threads (strictly owner-scoped by RLS).
@@ -433,6 +438,7 @@ How to work:
 - Look before you answer. The lists below are only current items; use look_up for past or completed entries, a matter's file, or anything you cannot see. Never say something does not exist without looking.
 - Then call propose exactly once. A question gets an answer in reply and no items.
 - Every change is an item in propose. Nothing is changed until the app saves it, so never say you have added, saved, moved, sent or done anything. Say what you prepared.
+- reply must match items exactly: never say or imply you prepared something that is not in items. If asked for several things, or one of each kind, return a separate item for every one.
 - Do everything the request implies in one go. An adjournment is one adjourn_diary_event, plus a task if something must be prepared before the next date.
 - If one essential detail is missing or two records could be meant, ask one short question and put up to 3 choices in followUps. Otherwise do not ask.
 - Answer like a good clerk: short, specific, with dates, times, courts and who is responsible. No preamble. No list of what you can do unless asked.
@@ -576,7 +582,7 @@ ${describe(ctx, self.id)}`;
       && ctx.events.some((e) => lagos(e.starts_at).slice(0, 10) === x.date));
     // The model writes before anything is saved, so the app states what is and is not saved.
     const reply = resolvedItems.length ? [
-      'Not saved yet: check the card and approve.',
+      `Not saved yet: ${resolvedItems.length} card${resolvedItems.length === 1 ? '' : 's'} below to approve.`,
       honestReply(result.data.reply, resolvedItems.length),
       clash.length ? 'There is already a diary entry on that date.' : '',
     ].filter(Boolean).join(' ') : honestReply(result.data.reply, 0);

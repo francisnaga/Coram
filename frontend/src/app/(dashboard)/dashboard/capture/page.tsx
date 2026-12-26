@@ -742,30 +742,6 @@ export default function ClerkPage() {
         <ConfirmDialog confirmation={{ title: 'Delete this conversation?', body: deleting.title, label: 'Delete', run: () => deleteThread(deleting.id) }} onClose={() => setDeleting(null)} />
       )}
 
-      {transcript && (
-        <article className="space-y-3 rounded-2xl border border-border bg-card p-4">
-          <p className="text-sm font-semibold">Transcript of {transcript.name}</p>
-          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{transcript.text}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void read(transcript.text.slice(0, 20_000))}>Act on it</Button>
-            <Button size="sm" variant="outline" onClick={() => saveFile(`${transcript.name}.txt`, transcript.text)}>Download</Button>
-            <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(transcript.text)}>Copy</Button>
-            <Button size="sm" variant="ghost" onClick={() => setTranscript(null)}>Close</Button>
-          </div>
-        </article>
-      )}
-
-      {/* Live status / errors */}
-      <div aria-live="polite" className="space-y-2">
-        {working && <p className="flex items-center gap-3 py-2 text-sm"><Mark className="h-5 w-5 text-primary motion-safe:animate-pulse" /><span className="shimmer">{working}…</span></p>}
-        {problem && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/50 bg-card px-4 py-3 text-sm">
-            <span>{problem.message}</span>
-            {problem.retry && <Button size="sm" variant="outline" onClick={problem.retry}>Try again</Button>}
-          </div>
-        )}
-      </div>
-
       {/* Proposed actions awaiting approval */}
       {waiting.length > 0 && (
         <section className="space-y-3">
@@ -917,6 +893,30 @@ export default function ClerkPage() {
           })}
         </ul>
       )}
+
+      {transcript && (
+        <article className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <p className="text-sm font-semibold">Transcript of {transcript.name}</p>
+          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{transcript.text}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void read(transcript.text.slice(0, 20_000))}>Act on it</Button>
+            <Button size="sm" variant="outline" onClick={() => saveFile(`${transcript.name}.txt`, transcript.text)}>Download</Button>
+            <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(transcript.text)}>Copy</Button>
+            <Button size="sm" variant="ghost" onClick={() => setTranscript(null)}>Close</Button>
+          </div>
+        </article>
+      )}
+
+      {/* Live status / errors */}
+      <div aria-live="polite" className="space-y-2">
+        {working && <p className="flex items-center gap-3 py-2 text-sm"><Mark className="h-5 w-5 text-primary motion-safe:animate-pulse" /><span className="shimmer">{working}…</span></p>}
+        {problem && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/50 bg-card px-4 py-3 text-sm">
+            <span>{problem.message}</span>
+            {problem.retry && <Button size="sm" variant="outline" onClick={problem.retry}>Try again</Button>}
+          </div>
+        )}
+      </div>
 
       <div ref={bottom} className="scroll-mb-56" />
 
