@@ -332,5 +332,5 @@ test('the Clerk looks records up before answering, and a plain answer is not an 
   assert.equal(payload.reply, 'Nothing is listed for Danjuma.');
   assert.deepEqual(payload.steps, ['Checked the diary']);
   assert.equal(bodies.length, 2);
-  assert.match(JSON.stringify(bodies[1]!.messages.at(-1)!.content), /tool_result/);
+  assert.match(JSON.stringify(bodies[1]!.messages[bodies[1]!.messages.length - 1]!.content), /tool_result/);
 });
