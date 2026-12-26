@@ -27,6 +27,7 @@ before(async () => {
     if (url.startsWith('/rest/v1/firm_memberships')) {
       return send(200, [{ id: 'm1', firm_id: FIRM, role: 'principal' }]);
     }
+    if (url.startsWith('/rest/v1/diary_events')) return send(200, []);
     return send(404, {});
   });
   await new Promise<void>((resolve) => supabase.listen(0, resolve));
