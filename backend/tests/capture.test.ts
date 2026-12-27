@@ -44,10 +44,11 @@ after(() => {
   supabase.close();
 });
 
-const callCapture = (body: unknown, token?: string) => realFetch(`${base}/api/capture`, {
+const callCapture = (body: unknown, token?: string, extra: Record<string, string> = {}) => realFetch(`${base}/api/capture`, {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
+    ...extra,
     'X-Firm-Id': FIRM,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   },
@@ -336,4 +337,54 @@ test('the Clerk looks records up before answering, and a plain answer is not an 
   assert.deepEqual(payload.steps, ['Checked the diary']);
   assert.equal(bodies.length, 2);
   assert.match(JSON.stringify(bodies[1]!.messages[bodies[1]!.messages.length - 1]!.content), /tool_result/);
+});
+
+const geminiTurn = (parts: unknown[]) => new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts } }] }), { status: 200 });
+type GeminiBody = { contents: { role: string; parts: Record<string, unknown>[] }[]; tools?: { functionDeclarations: { name: string }[] }[]; toolConfig?: { functionCallingConfig: { mode: string } } };
+
+test('Gemini can look records up and read email, keeping its thought signature', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.GEMINI_API_KEY = 'gemini-test-key';
+  const bodies: GeminiBody[] = [];
+  const first = [
+    { functionCall: { id: 'c1', name: 'look_up', args: { area: 'diary', query: 'Danjuma', from: '', to: '' } }, thoughtSignature: 'sig-1' },
+    { functionCall: { id: 'c2', name: 'search_email', args: { query: 'Danjuma' } } },
+  ];
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('gmail.googleapis.com')) return new Response(JSON.stringify({ messages: [] }), { status: 200 });
+    if (!url.startsWith('https://generativelanguage.googleapis.com/')) return realFetch(input, init);
+    bodies.push(JSON.parse(String(init?.body)));
+    return geminiTurn(bodies.length === 1 ? first : [{ functionCall: { name: 'propose', args: { reply: 'Nothing is listed for Danjuma.', followUps: [], items: [] } } }]);
+  };
+  const res = await callCapture({ text: 'Check my email, when is Danjuma next?', today: '2026-12-27' }, 'good', { 'x-google-token': 'g-token' });
+  assert.equal(res.status, 200);
+  const payload = await res.json() as { reply: string; steps: string[] };
+  assert.equal(payload.reply, 'Nothing is listed for Danjuma.');
+  assert.deepEqual(payload.steps, ['Checked the diary', 'Read your email']);
+  assert.deepEqual(bodies[0]!.tools![0]!.functionDeclarations.map((f) => f.name), ['propose', 'look_up', 'search_email']);
+  assert.equal(bodies[0]!.toolConfig!.functionCallingConfig.mode, 'ANY');
+  const [model, answers] = bodies[1]!.contents.slice(-2);
+  assert.deepEqual(model!.parts, first);
+  assert.deepEqual(answers!.parts.map((p) => (p.functionResponse as { id: string }).id), ['c1', 'c2']);
+  delete process.env.GEMINI_API_KEY;
+});
+
+test('if Google refuses the tools, Gemini still answers without them', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  process.env.GEMINI_API_KEY = 'gemini-test-key';
+  let calls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (!url.startsWith('https://generativelanguage.googleapis.com/')) return realFetch(input, init);
+    calls += 1;
+    const body = JSON.parse(String(init?.body)) as GeminiBody;
+    if (body.tools) return new Response('{"error":{"message":"bad schema"}}', { status: 400 });
+    return geminiTurn([{ text: JSON.stringify({ reply: 'Good morning.', items: [] }) }]);
+  };
+  const res = await callCapture({ text: 'Morning', today: '2026-12-27' }, 'good');
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as { reply: string }).reply, 'Good morning.');
+  assert.equal(calls, 2);
+  delete process.env.GEMINI_API_KEY;
 });

@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
 import { firmContext, HttpError } from '../lib/http';
 import { searchMail } from '../lib/gmail';
+import { askGemini, type ToolOutput } from '../lib/gemini';
 import { lookUp, lookUpTool, mailTool, type LookUp } from '../lib/lookup';
 import { decide } from '../lib/decide';
 import { spokenText } from '../lib/speech';
@@ -481,6 +482,30 @@ ${describe(ctx, self.id)}`;
     // Text fetched during the loop, so quotes taken from it can still be checked.
     const fetched: string[] = [];
     let readMail = false;
+    const runTool = async (name: string, asked: unknown): Promise<ToolOutput> => {
+      let output: string;
+      let failed = false;
+      try {
+        if (name === 'look_up') {
+          const ask = asked as LookUp;
+          const { db, firmId } = firmContext(req);
+          output = found(ctx, ask.area, await lookUp(db, firmId, ask));
+          steps.push(SEARCHED[ask.area] ?? 'Searched');
+        } else if (name === 'search_email' && mailToken) {
+          output = await searchMail(mailToken, String((asked as { query?: unknown }).query ?? ''));
+          readMail = true;
+          steps.push('Read your email');
+        } else {
+          output = 'No such tool.';
+          failed = true;
+        }
+      } catch (error) {
+        output = error instanceof Error ? error.message : 'That did not work.';
+        failed = true;
+      }
+      fetched.push(output);
+      return { output: output.slice(0, 14_000), failed };
+    };
     if (anthropicKey) {
       const messages: { role: 'user' | 'assistant'; content: unknown }[] = [
         ...recentHistory.map((m) => ({ role: m.role === 'clerk' ? 'assistant' as const : 'user' as const, content: m.text })),
@@ -523,65 +548,62 @@ ${describe(ctx, self.id)}`;
         }
         const results = [];
         for (const call of calls) {
-          let output: string;
-          let failed = false;
-          try {
-            if (call.name === 'look_up') {
-              const ask = call.input as LookUp;
-              const { db, firmId } = firmContext(req);
-              output = found(ctx, ask.area, await lookUp(db, firmId, ask));
-              steps.push(SEARCHED[ask.area] ?? 'Searched');
-            } else if (call.name === 'search_email' && mailToken) {
-              output = await searchMail(mailToken, String((call.input as { query?: unknown }).query ?? ''));
-              readMail = true;
-              steps.push('Read your email');
-            } else {
-              output = 'No such tool.';
-              failed = true;
-            }
-          } catch (error) {
-            output = error instanceof Error ? error.message : 'That did not work.';
-            failed = true;
-          }
-          fetched.push(output);
-          results.push({ type: 'tool_result', tool_use_id: call.id, content: output.slice(0, 14_000), ...(failed ? { is_error: true } : {}) });
+          const { output, failed } = await runTool(call.name!, call.input);
+          results.push({ type: 'tool_result', tool_use_id: call.id, content: output, ...(failed ? { is_error: true } : {}) });
         }
         messages.push({ role: 'assistant', content }, { role: 'user', content: results });
       }
       if (rawProposal === undefined) throw new HttpError(502, 'That took too long. Ask for one thing at a time.');
     } else {
       const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-      const jsonInstruction = `${system}${drafts}\n\nReply with JSON only matching:\n{"reply":"short direct answer","followUps":["up to 3 short tappable options"],"items":[{"kind":"${kindOptions.join('|')}","title":"...","date":"YYYY-MM-DD or null","time":"HH:MM or null","assignee":"name or null","matter":"name or null","source":"exact verbatim words","priority":"keep|low|normal|high|urgent","confidence":0,"draftRef":"D-key or null","assigneeRef":"P-key or null","matterRef":"M-key or null","clientRef":"C-key or null","taskRef":"T-key or null","eventRef":"E-key or null","matterTypeRef":"Y-key or null","contactInfo":"phone/email or null","location":"court/venue or null","status":"open|in_progress|blocked|completed|cancelled or null","reason":"under 12 words or null","unsure":"under 15 words or null","detail":"role or empty"}]}`;
-      const priorContents = recentHistory.map((m) => ({
-        role: m.role === 'clerk' ? 'model' : 'user',
-        parts: [{ text: m.text }],
-      }));
-      const reply = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        signal: AbortSignal.timeout(28_000),
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey! },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: jsonInstruction }] },
-          generationConfig: { responseMimeType: 'application/json' },
-          contents: [
-            ...priorContents,
-            {
-              role: 'user',
-              parts: [
-                ...(image ? [{ inlineData: { mimeType: image.mediaType, data: image.data } }] : []),
-                { text: text || 'Read this diary page or legal document photo.' },
-              ],
-            },
-          ],
-        }),
+      rawProposal = await askGemini({
+        key: geminiKey!,
+        model,
+        system: system + drafts,
+        tools: [tool, lookUpTool, ...(mailToken ? [mailTool] : [])],
+        contents: [
+          ...recentHistory.map((m) => ({ role: m.role === 'clerk' ? 'model' as const : 'user' as const, parts: [{ text: m.text }] })),
+          { role: 'user' as const, parts: [
+            ...(image ? [{ inlineData: { mimeType: image.mediaType, data: image.data } }] : []),
+            { text: text || 'Read this diary page or legal document photo.' },
+          ] },
+        ],
+        run: runTool,
       });
-      if (!reply.ok) throw new HttpError(502, 'The Gemini AI service did not respond. Try again.');
-      const body = await reply.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      const rawText = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
-      try {
-        rawProposal = JSON.parse(rawText);
-      } catch {
-        throw new HttpError(502, 'Could not read all of that. Try a shorter note.');
+      // Google refused the tools. Answer without look-ups rather than not at all.
+      if (rawProposal === null) {
+        const jsonInstruction = `${system}${drafts}\n\nReply with JSON only matching:\n{"reply":"short direct answer","followUps":["up to 3 short tappable options"],"items":[{"kind":"${kindOptions.join('|')}","title":"...","date":"YYYY-MM-DD or null","time":"HH:MM or null","assignee":"name or null","matter":"name or null","source":"exact verbatim words","priority":"keep|low|normal|high|urgent","confidence":0,"draftRef":"D-key or null","assigneeRef":"P-key or null","matterRef":"M-key or null","clientRef":"C-key or null","taskRef":"T-key or null","eventRef":"E-key or null","matterTypeRef":"Y-key or null","contactInfo":"phone/email or null","location":"court/venue or null","status":"open|in_progress|blocked|completed|cancelled or null","reason":"under 12 words or null","unsure":"under 15 words or null","detail":"role or empty"}]}`;
+        const priorContents = recentHistory.map((m) => ({
+          role: m.role === 'clerk' ? 'model' : 'user',
+          parts: [{ text: m.text }],
+        }));
+        const reply = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          signal: AbortSignal.timeout(28_000),
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey! },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: jsonInstruction }] },
+            generationConfig: { responseMimeType: 'application/json' },
+            contents: [
+              ...priorContents,
+              {
+                role: 'user',
+                parts: [
+                  ...(image ? [{ inlineData: { mimeType: image.mediaType, data: image.data } }] : []),
+                  { text: text || 'Read this diary page or legal document photo.' },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!reply.ok) throw new HttpError(502, 'The Gemini AI service did not respond. Try again.');
+        const body = await reply.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        const rawText = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+        try {
+          rawProposal = JSON.parse(rawText);
+        } catch {
+          throw new HttpError(502, 'Could not read all of that. Try a shorter note.');
+        }
       }
     }
 
