@@ -17,7 +17,7 @@ export default function PracticePreview() {
   return (
     <section id="tour" aria-labelledby="tour-title" className="bg-[#201f1c] text-[#faf9f5]">
       <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 lg:py-20">
-        <p className="mb-4 flex items-center gap-3 text-xs font-semibold tracking-[0.15em] text-[#eea080] uppercase">
+        <p className="mb-4 flex items-center gap-3 text-xs font-semibold tracking-[0.15em] text-[#93c5fd] uppercase">
           <span className="h-0.5 w-8 bg-current" />Interactive tour
         </p>
         <h2 id="tour-title" className="text-4xl font-medium tracking-tight sm:text-5xl">Follow a matter through chambers.</h2>
@@ -27,7 +27,7 @@ export default function PracticePreview() {
               <div key={name} className={i === index ? 'rounded-lg bg-white/8' : ''}>
                 <button type="button" aria-pressed={i === index} onClick={() => setIndex(i)}
                   className="flex w-full items-center gap-4 rounded-lg p-4 text-left text-lg font-semibold hover:bg-white/5">
-                  <Icon className="size-5 text-[#eea080]" />{name}
+                  <Icon className="size-5 text-[#93c5fd]" />{name}
                   <span className="ml-auto text-sm font-normal text-[#c6c1b6]">0{i+1}</span>
                 </button>
                 {i === index && <p className="px-4 pb-5 text-sm leading-6 text-[#dad6cf] sm:pl-13"><strong className="block text-white">{title}</strong>{text}</p>}

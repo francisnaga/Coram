@@ -61,6 +61,8 @@ type Item = {
   detail?: string;
   /** Prepared from an email: never saved without a tap. */
   review?: boolean;
+  /** The assistant is sure: save without waiting for a tap. */
+  auto?: boolean;
   /** What was there before, for Undo. */
   before?: Record<string, string | null | undefined>;
 };
@@ -115,13 +117,15 @@ const taskStatuses: Record<TaskStatus, string> = {
   cancelled: 'Cancelled',
 };
 
+/** Never part of "Approve all": each is looked at on its own. */
+const SINGLY: ActionKind[] = ['verify_diary_event', 'invite_member', 'archive_client', 'cancel_diary_event'];
 const DIARY_CHANGES: ActionKind[] = ['cancel_diary_event', 'reschedule_diary_event', 'adjourn_diary_event', 'complete_diary_event', 'verify_diary_event'];
 /** Changes to people and files have no date of their own. */
 const NO_DATE: ActionKind[] = ['client', 'matter', 'update_matter', 'add_party', 'update_client', 'archive_client', 'invite_member', 'cancel_diary_event', 'complete_diary_event', 'verify_diary_event'];
 const isEntry = (kind: ActionKind) => Object.hasOwn(eventTypeLabels, kind);
 // A change to something already saved needs its earlier values: without them, Undo would remove the record.
 const canUndo = (x: Item) => (x.updates ? Boolean(x.before) : x.kind === 'task' || isEntry(x.kind) || x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event'
-  || x.kind === 'archive_client' || (Boolean(x.before) && (x.kind === 'update_task' || x.kind === 'reschedule_diary_event' || x.kind === 'update_matter' || x.kind === 'update_client')));
+  || x.kind === 'archive_client' || x.kind === 'client' || x.kind === 'matter' || (Boolean(x.before) && (x.kind === 'update_task' || x.kind === 'reschedule_diary_event' || x.kind === 'update_matter' || x.kind === 'update_client')));
 
 /** The open conversation survives moving between screens and reloading. */
 const sessionKey = () => `coram.clerk.${readActiveFirm() ?? ''}`;
@@ -266,6 +270,7 @@ export default function ClerkPage() {
 
     try {
       let savedId = x.taskId ?? x.eventId ?? x.clientId ?? x.matterId ?? '';
+      const rename = x.detail?.trim().slice(0, 180) || undefined;
       // Remember how things were, so Undo can put them back.
       if (x.updates && x.kind === 'task') {
         const task = await tasksApi.get(x.updates);
@@ -275,16 +280,16 @@ export default function ClerkPage() {
         before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title };
       } else if (x.kind === 'update_task' && x.taskId) {
         const task = (await api.get<{ data: { status: string; priority: string; due_at: string | null; title: string } }>(`/tasks/${x.taskId}`)).data.data;
-        before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title };
+        before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title, assignee: (task as { assigned_to_membership_id?: string }).assigned_to_membership_id };
       } else if (x.kind === 'reschedule_diary_event') {
-        const event = (await api.get<{ data: { starts_at: string; all_day: boolean; location: string | null } }>(`/diary/${x.eventId}`)).data.data;
-        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location };
+        const event = (await api.get<{ data: { starts_at: string; all_day: boolean; location: string | null; title: string } }>(`/diary/${x.eventId}`)).data.data;
+        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title };
       } else if (x.kind === 'update_matter') {
         const matter = await mattersApi.get(x.matterId);
-        before = { status: matter.status, priority: matter.priority };
+        before = { status: matter.status, priority: matter.priority, title: matter.title };
       } else if (x.kind === 'update_client' && x.clientId) {
         const client = (await clientsApi.list({ search: title })).data.find((c) => c.id === x.clientId);
-        if (client) before = { contact: client.contact_info };
+        if (client) before = { contact: client.contact_info, name: client.name };
       }
       if (x.updates) {
         if (x.kind === 'task') {
@@ -306,8 +311,8 @@ export default function ClerkPage() {
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.taskId!, {
           title: x.detail?.trim().slice(0, 180) || undefined,
-          // "normal" is also the unset value, so it never overwrites a higher priority.
-          priority: x.priority === 'normal' ? undefined : x.priority,
+          // The server fills in the current priority unless a change was asked for.
+          priority: x.priority,
           dueAt: when,
           status: (x.status as TaskStatus) || undefined,
           assignedToMembershipId: x.memberId || undefined,
@@ -315,7 +320,7 @@ export default function ClerkPage() {
       } else if (x.kind === 'cancel_diary_event') {
         await diaryApi.update(x.eventId!, { status: 'cancelled' });
       } else if (x.kind === 'reschedule_diary_event') {
-        await diaryApi.update(x.eventId!, { startsAt: when!, allDay: !x.time, location: x.location || undefined });
+        await diaryApi.update(x.eventId!, { title: rename, startsAt: when!, allDay: !x.time, location: x.location || undefined });
       } else if (x.kind === 'adjourn_diary_event') {
         await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: (x.source.trim().length > 2 ? x.source : 'Adjourned').slice(0, 1500) });
       } else if (x.kind === 'complete_diary_event') {
@@ -324,14 +329,14 @@ export default function ClerkPage() {
         await diaryApi.verify(x.eventId!, `Confirmed with the Clerk: ${x.source}`.slice(0, 2000));
       } else if (x.kind === 'update_matter') {
         if (!x.matterId) throw new Error('Choose the matter first.');
-        await mattersApi.update(x.matterId, { status: (x.status || undefined) as MatterStatus | undefined, priority: x.status && x.priority === 'normal' ? undefined : x.priority });
+        await mattersApi.update(x.matterId, { title: rename, status: (x.status || undefined) as MatterStatus | undefined, priority: x.priority });
       } else if (x.kind === 'add_party') {
         if (!x.matterId) throw new Error('Choose the matter first.');
         const res = await mattersApi.addParty(x.matterId, { partyName: title, relationshipRole: x.detail?.trim() || 'party', partyType: 'individual', isPrimary: false, clientId: x.clientId || undefined });
         savedId = res.data.data.id;
       } else if (x.kind === 'update_client') {
         if (!x.clientId) throw new Error('Name the client first.');
-        await clientsApi.update(x.clientId, { contact_info: x.contactInfo || undefined });
+        await clientsApi.update(x.clientId, { name: rename, contact_info: x.contactInfo || undefined });
       } else if (x.kind === 'archive_client') {
         if (!x.clientId) throw new Error('Name the client first.');
         await clientsApi.update(x.clientId, { archived: true });
@@ -388,15 +393,19 @@ export default function ClerkPage() {
       } else if (x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event') {
         await diaryApi.update(x.savedId, { status: 'scheduled' });
       } else if (x.kind === 'reschedule_diary_event') {
-        await diaryApi.update(x.savedId, { startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? undefined });
+        await diaryApi.update(x.savedId, { title: was.title ?? undefined, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '' });
       } else if (x.kind === 'update_task') {
-        await tasksApi.update(x.savedId, { title: was.title!, status: was.status as TaskStatus, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null });
+        await tasksApi.update(x.savedId, { title: was.title!, status: was.status as TaskStatus, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null, assignedToMembershipId: was.assignee ?? undefined });
       } else if (x.kind === 'update_matter') {
-        await mattersApi.update(x.savedId, { status: was.status as MatterStatus, priority: was.priority as MatterPriority });
+        await mattersApi.update(x.savedId, { title: was.title ?? undefined, status: was.status as MatterStatus, priority: was.priority as MatterPriority });
       } else if (x.kind === 'update_client') {
-        await clientsApi.update(x.savedId, { contact_info: was.contact ?? '' });
+        await clientsApi.update(x.savedId, { name: was.name ?? undefined, contact_info: was.contact ?? '' });
       } else if (x.kind === 'archive_client') {
         await clientsApi.update(x.savedId, { archived: false });
+      } else if (x.kind === 'client') {
+        await clientsApi.update(x.savedId, { archived: true });
+      } else if (x.kind === 'matter') {
+        await mattersApi.update(x.savedId, { status: 'archived' });
       } else {
         await (x.kind === 'task' ? tasksApi : diaryApi).update(x.savedId, { status: 'cancelled' });
       }
@@ -485,6 +494,8 @@ export default function ClerkPage() {
       setItems((all) => [...all.map((p) => revised.get(p.id) ?? p), ...found.filter((f) => !all.some((p) => p.id === f.id))]);
       scrollEnd();
 
+      // What the assistant is sure of is saved now, in order, so a new client exists before its matter.
+      for (const x of found.filter((y) => y.auto)) await save(x);
     } catch (error) {
       setProblem({ message: getErrorMessage(error), retry: () => void read(note, image, previewUrl, true) });
     } finally {
@@ -619,6 +630,7 @@ export default function ClerkPage() {
               <article key={x.id} className="space-y-3 rounded-lg border border-border border-l-[3px] border-l-primary bg-card p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge>Review</Badge>
+                  {x.review && <Badge tone="warning">From email</Badge>}
                   <span className="text-sm font-semibold">{x.updates ? `Change to ${kindLabels[x.kind].toLowerCase()}` : kindLabels[x.kind]}</span>
                   {isLegalDate(x.kind) && <Badge tone="warning">Unverified</Badge>}
                   {x.quoteVerified === false && <Badge tone="danger">Check quote</Badge>}
@@ -712,7 +724,7 @@ export default function ClerkPage() {
             );
           })}
           {waiting.length > 1 && (
-            <Button className="w-full" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting.filter((y) => y.kind !== 'verify_diary_event')) await save(x); }}>
+            <Button className="w-full" disabled={waiting.some((x) => x.saving)} onClick={async () => { for (const x of waiting.filter((y) => !SINGLY.includes(y.kind) && !y.review)) await save(x); }}>
               Approve all
             </Button>
           )}
@@ -738,7 +750,7 @@ export default function ClerkPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium break-words">{x.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {['Saved', kindLabels[x.kind].toLowerCase(), x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
+                    {[x.kind === 'cancel_diary_event' || x.kind === 'archive_client' || x.status === 'cancelled' || x.status === 'archived' ? 'Removed' : 'Saved', kindLabels[x.kind].toLowerCase(), x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null, x.location].filter(Boolean).join(', ')}
                   </p>
                   {x.error && <p role="alert" className="text-xs text-destructive">{x.error}</p>}
                 </div>

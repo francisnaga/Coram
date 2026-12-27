@@ -76,8 +76,11 @@ export const verifyQuoteInText = (sourceText: string, quote: string): string | u
   if (!hay || !needle) return undefined;
   if (hay.includes(needle)) return undefined;
   // Allow short ellipses or minor punctuation differences by checking key words.
-  const words = needle.split(' ').filter((w) => w.length >= 3);
-  if (words.length > 0 && words.every((w) => hay.includes(w))) return undefined;
+  // Every number must be there as a whole number: 12 May is not 21 May.
+  const tokens = (v: string) => v.match(/\p{N}+|\p{L}+/gu) ?? [];
+  const have = new Set(tokens(hay));
+  const words = tokens(needle).filter((w) => w.length >= 3 || /\p{N}/u.test(w));
+  if (words.length > 0 && words.every((w) => have.has(w))) return undefined;
   return 'Source quote did not match text verbatim. Check before saving.';
 };
 

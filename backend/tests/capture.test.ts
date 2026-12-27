@@ -110,6 +110,8 @@ test('capture sends Sonnet 5.6 compatible request and parses thinking + tool_use
     matterId: '',
     unsure: 'Who is “Ada”?',
     quoteVerified: true,
+    confidence: 0,
+    auto: false,
   }]);
   assert.deepEqual(capturedBody?.tool_choice, { type: 'auto' });
   const tools = capturedBody?.tools as Array<{ strict?: boolean; input_schema: { additionalProperties?: boolean } }>;

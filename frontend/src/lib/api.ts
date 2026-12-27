@@ -17,7 +17,15 @@ export const subscribeActiveFirm = (onChange: () => void) => {
 export const readActiveFirm = (): string | null => {
   try { return window.localStorage.getItem(ACTIVE_FIRM_KEY); } catch { return null; }
 };
+/** Saved conversations must not be left for the next person on this device. */
+export const clearChats = () => {
+  try {
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith('coram.clerk.')) window.localStorage.removeItem(key);
+  } catch { /* storage unavailable */ }
+};
+
 export const writeActiveFirm = (id: string | null) => {
+  if (!id) clearChats();
   try {
     if (id) window.localStorage.setItem(ACTIVE_FIRM_KEY, id);
     else window.localStorage.removeItem(ACTIVE_FIRM_KEY);
@@ -48,6 +56,7 @@ api.interceptors.response.use(undefined, async (error) => {
   if (error?.response?.status === 401) {
     // Clear the dead session first, or the auth page would bounce straight back.
     await createClient().auth.signOut({ scope: 'local' });
+    clearChats();
     // A full load drops every cached record along with the dead session.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign('/auth');
