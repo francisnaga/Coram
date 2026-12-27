@@ -22,7 +22,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[200] flex flex-col items-center gap-2 sm:left-auto sm:items-end lg:bottom-4">
         {toasts.map((toast) => (
           <div key={toast.id} role={toast.tone === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-lg ${toast.tone === 'error' ? 'border-destructive text-destructive' : 'border-border text-foreground'}`}>
+            className={`pointer-events-auto flex max-w-sm items-center gap-3 rounded-lg border border-l-4 bg-card px-4 py-3 text-sm shadow-lg ${toast.tone === 'error' ? 'border-destructive/40 border-l-destructive text-destructive' : 'border-success/40 border-l-success text-foreground'}`}>
             <span>{toast.message}</span>
             {toast.action && (
               <button type="button" className="-my-2 h-10 shrink-0 px-2 font-semibold text-primary" onClick={() => { drop(toast.id); void toast.action!.run(); }}>

@@ -3,6 +3,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { ArrowUp, Camera, CalendarPlus, Check, ChevronRight, History, FileAudio, ImageUp, Mail, Mic, Plus, Square, Trash2, Undo2 } from 'lucide-react';
+import { ClerkWelcome } from '@/components/capture/ClerkWelcome';
+import styles from '@/components/capture/clerk.module.css';
 import { Mark } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { useRecorder } from '@/components/capture/useRecorder';
@@ -204,7 +206,7 @@ export default function ClerkPage() {
 
   const edit = (id: string, patch: Partial<Item>) => setItems((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
-  const scrollEnd = () => requestAnimationFrame(() => bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
+  const scrollEnd = () => requestAnimationFrame(() => bottom.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'end' }));
 
   const startNewChat = () => {
     setThreadId(null);
@@ -614,8 +616,9 @@ export default function ClerkPage() {
           {waiting.map((x) => {
             const isExpanded = editing === x.id || Boolean(x.unsure);
             return (
-              <article key={x.id} className="space-y-3 rounded-2xl border border-border bg-card p-4">
+              <article key={x.id} className="space-y-3 rounded-lg border border-border border-l-[3px] border-l-primary bg-card p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
+                  <Badge>Review</Badge>
                   <span className="text-sm font-semibold">{x.updates ? `Change to ${kindLabels[x.kind].toLowerCase()}` : kindLabels[x.kind]}</span>
                   {isLegalDate(x.kind) && <Badge tone="warning">Unverified</Badge>}
                   {x.quoteVerified === false && <Badge tone="danger">Check quote</Badge>}
@@ -717,7 +720,7 @@ export default function ClerkPage() {
       )}
 
       {done.length > 0 && (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card shadow-sm">
           {done.map((x) => {
             const calEvent: CalendarEventInput | null = x.date && (x.kind === 'task' || isEntry(x.kind))
               ? {
@@ -731,7 +734,7 @@ export default function ClerkPage() {
               : null;
             return (
               <li key={x.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <Check className="size-7 shrink-0 rounded-full bg-success/10 p-1.5 text-success" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium break-words">{x.title}</p>
                   <p className="text-xs text-muted-foreground">
@@ -766,20 +769,20 @@ export default function ClerkPage() {
   const older = items.filter((x) => !entries.some((e) => e.id === x.at));
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-52 lg:pb-32">
+    <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-60 lg:pb-48">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Assistant</h1>
+        <div className="flex w-full items-center gap-2 border-b pb-4">
+          <h1 className="mr-auto flex items-center gap-2 text-2xl font-semibold tracking-tight">Clerk <span className="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-semibold tracking-normal text-foreground">AI</span></h1>
           <button
             type="button"
             onClick={() => setThreadsOpen(true)}
             aria-label="Conversation history"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <History className="h-4 w-4" />
+            <History className="size-4" /><span className="hidden sm:inline">History</span>
           </button>
           {entries.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={startNewChat}>
+            <Button size="sm" variant="outline" onClick={startNewChat}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               New
             </Button>
@@ -789,30 +792,7 @@ export default function ClerkPage() {
 
       {/* Empty prompt */}
       {entries.length === 0 && items.length === 0 && !working && (
-        <div className="flex min-h-[55dvh] flex-col justify-end gap-6">
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <Mark className="h-10 w-10 text-primary" />
-            <p className="text-xl font-semibold tracking-tight">What can I do for you?</p>
-          </div>
-          <div className="divide-y divide-border">
-            {[
-              'Brief me on today',
-              'What is overdue?',
-              'What is in court this week?',
-              ...(mail ? ['Check my email for court dates'] : []),
-            ].map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => void read(prompt)}
-                className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm hover:text-primary"
-              >
-                {prompt}
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </div>
+        <ClerkWelcome mail={mail} onAsk={prompt => void read(prompt)} />
       )}
 
       {older.length > 0 && cards(older)}
@@ -825,7 +805,10 @@ export default function ClerkPage() {
             const isLatest = idx === entries.length - 1;
             return (
               <Fragment key={e.id}>
-              <div className={e.role === 'user' ? 'ml-auto max-w-md space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm' : 'max-w-xl space-y-2 text-sm leading-relaxed'}>
+              <div className={styles.message + (e.role === 'user'
+                ? ' ml-auto w-fit max-w-[88%] space-y-2 rounded-2xl rounded-br-sm border border-primary/10 bg-primary/10 px-4 py-3 text-[15px] leading-relaxed'
+                : ' max-w-2xl space-y-2 text-[15px] leading-7')}>
+                {e.role === 'clerk' && <p className="flex items-center gap-2 text-sm font-semibold"><Mark className="size-5 text-primary" /> Clerk</p>}
                 {e.role === 'clerk' && e.steps && e.steps.length > 0 && (
                   <div>
                     <button
@@ -936,7 +919,7 @@ export default function ClerkPage() {
         )}
       </div>
 
-      <div ref={bottom} className="scroll-mb-56" />
+      <div ref={bottom} className="scroll-mb-72" />
 
       {/* Claude-style floating pill composer above the floating bottom tab pill */}
       <div className="composer pointer-events-none fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-[41] px-3 lg:bottom-5 lg:left-56 lg:px-6">
@@ -975,6 +958,11 @@ export default function ClerkPage() {
 
           {recorder.recording ? (
             <div className="flex items-center justify-between gap-3 rounded-full border border-border/80 bg-card/92 px-4 py-2 shadow-lg backdrop-blur-xl">
+              <span aria-hidden="true" className="flex h-8 min-w-0 flex-1 items-center gap-1 overflow-hidden">
+                {[.3,.6,.9,.4,.8,1,.5,.8,.3,.6,.9,.4,.7,.5].map((scale, i) => (
+                  <span key={i} className="w-1 shrink-0 rounded-full bg-primary" style={{ height: 3 + recorder.level * scale * 28 }} />
+                ))}
+              </span>
               <span className="text-sm font-medium tabular-nums" role="timer">
                 {Math.floor(recorder.seconds / 60)}:{String(recorder.seconds % 60).padStart(2, '0')}
               </span>
@@ -996,7 +984,7 @@ export default function ClerkPage() {
               // A tap anywhere on the box starts typing.
               onClick={(e) => { if (e.target === e.currentTarget) composer.current?.focus(); }}
               data-filled={text ? '' : undefined}
-              className="composer-box border border-foreground/10 bg-card/95 p-1.5 shadow-lg backdrop-blur-xl"
+              className={styles.dock + ' composer-box p-1.5'}
               onSubmit={(e) => {
                 e.preventDefault();
                 setAttachOpen(false);
@@ -1030,8 +1018,8 @@ export default function ClerkPage() {
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="Ask Coram"
-                aria-label="Ask Coram"
+                placeholder="Ask Clerk..."
+                aria-label="Ask Clerk..."
                 className="max-h-40 w-full min-w-0 resize-none self-center bg-transparent px-2 py-2.5 text-base leading-6 outline-none [grid-area:input] placeholder:text-muted-foreground"
               />
               <button
@@ -1050,6 +1038,7 @@ export default function ClerkPage() {
               )}
             </form>
           )}
+          <p className="mt-2 hidden text-center text-xs text-muted-foreground lg:block">Check names, dates and sources before relying on a reply.</p>
         </div>
       </div>
     </div>

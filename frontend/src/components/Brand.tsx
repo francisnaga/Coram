@@ -10,8 +10,8 @@ export function Mark({ className = 'h-8 w-8' }: { className?: string }) {
 export function Brand() {
   return (
     <span className="flex items-center gap-2.5">
-      <Mark />
-      <span className="font-serif text-xl tracking-tight">Coram</span>
+      <Mark className="size-8 text-primary" />
+      <span className="font-serif text-xl font-semibold tracking-tight">Coram</span>
     </span>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Building2, ChevronRight, Plus } from 'lucide-react';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Failed, FormDialog, Loading, Panel } from '@/components/ui/kit';
@@ -48,9 +49,16 @@ export default function WorkspacePage() {
   };
 
   return (
-    <main className="mx-auto max-w-lg space-y-5 px-4 py-10">
-      <Brand />
-      <h1 className="font-serif text-3xl">Your workspaces</h1>
+    <main className="mx-auto max-w-xl space-y-6 px-4 py-10 sm:py-20">
+      <header className="flex items-center justify-between border-b pb-5">
+        <Brand />
+        <Button variant="ghost" onClick={() => void signOut()}>Sign out</Button>
+      </header>
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Your workspaces</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Choose a firm to continue or create a workspace for your chambers.</p>
+      </div>
+      {invitations.isError && <Panel title="Invitations"><Failed error={invitations.error} retry={() => void invitations.refetch()} /></Panel>}
       {Boolean(invitations.data?.length) && (
         <Panel title="Invitations">
           <ul className="divide-y divide-border">
@@ -63,24 +71,28 @@ export default function WorkspacePage() {
           </ul>
         </Panel>
       )}
-      <Panel>
+      <Panel title="Your firms">
         {firms.isLoading ? <Loading /> : firms.isError ? <Failed error={firms.error} retry={() => void firms.refetch()} />
           : !firms.data?.length ? <p className="p-5 text-sm text-muted-foreground">You are not in a firm yet. Create one, or ask your principal to invite the email you signed up with.</p>
           : (
             <ul className="divide-y divide-border">
               {firms.data.map((firm) => (
-                <li key={firm.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div><p className="text-sm font-semibold">{firm.name}</p><p className="text-xs text-muted-foreground">{roleLabels[firm.membership.role]}</p></div>
-                  <Button size="sm" onClick={() => open(firm.id)}>Open</Button>
+                <li key={firm.id}>
+                  <button type="button" onClick={() => open(firm.id)}
+                    className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Building2 className="size-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold wrap-anywhere">{firm.name}</span>
+                      <span className="text-xs text-muted-foreground">{roleLabels[firm.membership.role]}</span>
+                    </span>
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </button>
                 </li>
               ))}
             </ul>
           )}
       </Panel>
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={() => setCreating(true)}>Create a firm</Button>
-        <Button variant="ghost" onClick={() => void signOut()}>Sign out</Button>
-      </div>
+      <Button variant="outline" className="w-full sm:h-11" onClick={() => setCreating(true)}><Plus />Create a firm</Button>
       {creating && (
         <FormDialog
           title="Create a firm workspace"

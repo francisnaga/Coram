@@ -4,14 +4,15 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Archive, ArchiveRestore, Pencil } from 'lucide-react';
+import { ActivityTimeline, MatterHeading } from '@/components/records/matters';
 import { DiaryDialog, EventList } from '@/components/records/diary';
 import { TaskDialog, TaskList } from '@/components/records/tasks';
 import { Button } from '@/components/ui/button';
-import { Badge, Empty, Failed, FormDialog, Loading, LoadMore, PageHeader, Panel, Select, toOptions, ConfirmDialog, type Confirmation } from '@/components/ui/kit';
+import { Badge, Empty, Failed, FormDialog, Loading, LoadMore, Panel, Select, toOptions, ConfirmDialog, type Confirmation } from '@/components/ui/kit';
 import { useToast } from '@/components/ui/toast';
 import { clientsApi, diaryApi, mattersApi, tasksApi } from '@/lib/api';
-import { getErrorMessage } from '@/lib/errors';
-import { formatDate, formatDateTime, priorityLabels, priorityTone } from '@/lib/format';
+import { formatDate, formatDateTime, priorityLabels } from '@/lib/format';
 import { matterStatusLabels } from '@/lib/matters';
 import { memberName, useList, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -54,7 +55,7 @@ function Parties({ matter, canEdit }: { matter: MatterDetailRecord; canEdit: boo
       {matter.matter_parties.length === 0 ? <Empty title="No parties recorded" /> : (
         <ul className="divide-y divide-border">
           {matter.matter_parties.map((party) => (
-            <li key={party.id} className="px-4 py-3">
+            <li key={party.id} className="px-4 py-3 wrap-anywhere">
               <p className="text-sm font-semibold">{party.party_name} {party.is_primary && <Badge>Primary</Badge>}</p>
               <p className="text-xs text-muted-foreground">
                 {[party.relationship_role, party.party_type, party.clients ? `client record ${party.clients.name}` : null, party.clients?.contact_info].filter(Boolean).join(', ')}
@@ -99,16 +100,6 @@ function Access({ matter, canManage }: { matter: MatterDetailRecord; canManage: 
   const toast = useToast();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
-  const change = async (membershipId: string, level: string | null) => {
-    try {
-      await mattersApi.setAccess(matter.id, membershipId, level);
-      await refresh();
-      toast('Access updated.');
-    } catch (error) {
-      toast(getErrorMessage(error), 'error');
-    }
-  };
-
   return (
     <Panel title="Who can open this matter">
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">Principals see every matter. Everyone else needs access here.</p>
@@ -127,13 +118,20 @@ function Access({ matter, canManage }: { matter: MatterDetailRecord; canManage: 
                 {!canManage || (isLead && assignment) || principal ? (
                   <Badge>{principal ? 'All matters' : assignment ? accessLabels[assignment.access_level] : 'No access'}</Badge>
                 ) : (
-                  <Select aria-label={`Access for ${memberName(member)}`} className="w-36" value={assignment?.access_level ?? ''}
+                  <Select aria-label={`Access for ${memberName(member)}`} className="w-32 shrink-0" value={assignment?.access_level ?? ''}
                     onChange={(event) => {
                       const level = event.target.value;
-                      if (level) void change(member.membership_id, level);
-                      else setConfirmation({
-                        title: 'Remove access?', body: `${memberName(member)} will no longer see this matter.`, label: 'Remove access',
-                        run: async () => { await mattersApi.setAccess(matter.id, member.membership_id, null); await refresh(); toast('Access removed.'); },
+                      setConfirmation({
+                        title: level ? 'Change matter access?' : 'Remove access?',
+                        body: level
+                          ? memberName(member) + ' will have ' + accessLabels[level as keyof typeof accessLabels] + ' access to ' + matter.reference + '.'
+                          : memberName(member) + ' will lose access to ' + matter.reference + '.',
+                        label: level ? 'Confirm access' : 'Remove access',
+                        run: async () => {
+                          await mattersApi.setAccess(matter.id, member.membership_id, level || null);
+                          await refresh();
+                          toast(level ? 'Access updated.' : 'Access removed.');
+                        },
                       });
                     }}>
                     <option value="">No access</option>
@@ -157,6 +155,7 @@ export default function MatterPage() {
   const refresh = useRefresh();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('Overview');
+  const [archivePrompt, setArchivePrompt] = useState<Confirmation | null>(null);
   const [editing, setEditing] = useState(false);
   const query = useQuery({ queryKey: ['matter', id], queryFn: () => mattersApi.get(id) });
   const types = useQuery({ queryKey: ['matter-types'], queryFn: mattersApi.types, enabled: editing });
@@ -165,6 +164,8 @@ export default function MatterPage() {
   const matter = query.data;
   if (!matter) return <Panel><Failed error={query.error} retry={() => void query.refetch()} /></Panel>;
 
+  const archived = matter.status === 'archived';
+  const primary = matter.matter_parties.find(party => party.is_primary);
   const own = matter.matter_assignments.find((item) => item.membership_id === membershipId && !item.revoked_at);
   const canManage = role === 'principal' || own?.access_level === 'manage';
 
@@ -173,31 +174,60 @@ export default function MatterPage() {
       <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground">
         <Link href="/dashboard/matters" className="hover:underline">Matters</Link> / <span aria-current="page">{matter.reference}</span>
       </nav>
-      <PageHeader title={matter.title} action={canManage && <Button variant="outline" onClick={() => setEditing(true)}>Edit matter</Button>} />
-      <div className="flex flex-wrap gap-2">
-        <Badge>{matterStatusLabels[matter.status]}</Badge>
-        <Badge tone={priorityTone[matter.priority]}>{priorityLabels[matter.priority]} priority</Badge>
-        {matter.matter_types && <Badge>{matter.matter_types.name}</Badge>}
-      </div>
+      <MatterHeading matter={matter}>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setArchivePrompt({
+              title: archived ? 'Reopen matter?' : 'Archive matter?',
+              body: matter.reference + ' will ' + (archived ? 'return to the active list with Open status.' : 'move to Archived. Its records will be kept.'),
+              label: archived ? 'Reopen matter' : 'Archive matter',
+              run: async () => {
+                await mattersApi.update(id, { status: archived ? 'open' : 'archived' });
+                await refresh();
+                toast(archived ? 'Matter reopened.' : 'Matter archived.');
+              },
+            })}>
+              {archived ? <><ArchiveRestore />Reopen</> : <><Archive />Archive</>}
+            </Button>
+            <Button onClick={() => setEditing(true)}><Pencil />Edit matter</Button>
+          </div>
+        )}
+      </MatterHeading>
+      <ConfirmDialog confirmation={archivePrompt} onClose={() => setArchivePrompt(null)} />
       <div role="tablist" aria-label="Matter sections" className="flex gap-1 overflow-x-auto border-b border-border">
         {tabs.map((item) => (
-          <button key={item} role="tab" type="button" aria-selected={tab === item} onClick={() => setTab(item)}
-            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === item ? 'border-brass text-foreground' : 'border-transparent text-muted-foreground')}>
+          <button key={item} id={'tab-' + item} role="tab" aria-controls="matter-content" type="button"
+            tabIndex={tab === item ? 0 : -1}
+            onKeyDown={event => {
+              const i = tabs.indexOf(item);
+              const next = { ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              setTab(tabs[next]);
+              document.getElementById('tab-' + tabs[next])?.focus();
+            }} aria-selected={tab === item} onClick={() => setTab(item)}
+            className={cn('whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium hover:bg-muted focus-visible:-outline-offset-2', tab === item ? 'border-brass text-foreground' : 'border-transparent text-muted-foreground')}>
             {item}
           </button>
         ))}
       </div>
-      <div role="tabpanel">
+      <div role="tabpanel" id="matter-content" aria-labelledby={"tab-" + tab} tabIndex={0}>
         {tab === 'Overview' && (
-          <Panel>
-            <dl className="grid gap-4 p-4 text-sm sm:grid-cols-2">
-              <div className="sm:col-span-2"><dt className="text-muted-foreground">Summary</dt><dd className="whitespace-pre-wrap">{matter.description || 'No summary yet.'}</dd></div>
-              <div><dt className="text-muted-foreground">Lead</dt><dd>{members.name(matter.lead_membership_id)}</dd></div>
-              <div><dt className="text-muted-foreground">Opened</dt><dd>{formatDate(matter.opened_at, timezone)}</dd></div>
-              <div><dt className="text-muted-foreground">Last updated</dt><dd>{formatDateTime(matter.updated_at, timezone)}</dd></div>
-              {matter.closed_at && <div><dt className="text-muted-foreground">Closed</dt><dd>{formatDate(matter.closed_at, timezone)}</dd></div>}
-            </dl>
-          </Panel>
+          <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <Panel title="File details">
+              <dl className="grid gap-5 p-5 text-sm wrap-anywhere sm:grid-cols-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:text-muted-foreground">
+                <div><dt>Primary party</dt><dd>{primary?.party_name || 'None recorded'}</dd></div>
+                <div><dt>Lead</dt><dd>{members.isLoading ? 'Loading...' : members.isError ? 'Unavailable' : members.name(matter.lead_membership_id)}</dd></div>
+                <div><dt>Opened</dt><dd>{formatDate(matter.opened_at, timezone)}</dd></div>
+                <div><dt>Updated</dt><dd>{formatDateTime(matter.updated_at, timezone)}</dd></div>
+                {matter.closed_at && <div><dt>Closed</dt><dd>{formatDate(matter.closed_at, timezone)}</dd></div>}
+                <div className="border-t pt-4 sm:col-span-2"><dt>Summary</dt><dd className="whitespace-pre-wrap leading-6">{matter.description || 'No summary yet.'}</dd></div>
+              </dl>
+            </Panel>
+            <Panel title="Recent activity" action={<Button variant="ghost" size="sm" onClick={() => setTab('Activity')}>View activity</Button>}>
+              <ActivityTimeline entries={matter.matter_activity.slice(0, 3)} timezone={timezone} />
+            </Panel>
+          </div>
         )}
         {tab === 'Tasks' && <Tasks matterId={id} />}
         {tab === 'Diary' && <Diary matterId={id} />}
@@ -205,16 +235,7 @@ export default function MatterPage() {
         {tab === 'Access' && <Access matter={matter} canManage={canManage} />}
         {tab === 'Activity' && (
           <Panel title="Activity">
-            {matter.matter_activity.length === 0 ? <Empty title="No activity yet" /> : (
-              <ol className="divide-y divide-border">
-                {matter.matter_activity.map((entry) => (
-                  <li key={entry.id} className="px-4 py-3 text-sm">
-                    {entry.summary}
-                    <p className="text-xs text-muted-foreground">{formatDateTime(entry.created_at, timezone)}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <ActivityTimeline entries={matter.matter_activity} timezone={timezone} />
           </Panel>
         )}
       </div>
@@ -224,7 +245,7 @@ export default function MatterPage() {
           fields={[
             { name: 'title', label: 'Title', required: true, minLength: 3, maxLength: 180 },
             { name: 'matterTypeId', label: 'Matter type', type: 'select', required: true, options: (types.data ?? []).map((type) => ({ value: type.id, label: type.name })) },
-            { name: 'status', label: 'Status', type: 'select', required: true, options: toOptions(matterStatusLabels) },
+            { name: 'status', label: 'Status', type: 'select', required: true, options: toOptions(matterStatusLabels).filter(option => archived === (option.value === 'archived')) },
             { name: 'priority', label: 'Priority', type: 'select', required: true, options: toOptions(priorityLabels) },
             { name: 'description', label: 'Summary', type: 'textarea', maxLength: 5000 },
           ]}
@@ -232,7 +253,7 @@ export default function MatterPage() {
           submitLabel="Save changes"
           onSubmit={async (values) => {
             await mattersApi.update(id, {
-              title: values.title, matterTypeId: values.matterTypeId || undefined, status: values.status as MatterStatus,
+              title: values.title, matterTypeId: values.matterTypeId || undefined, status: values.status === matter.status ? undefined : values.status as MatterStatus,
               priority: values.priority as MatterPriority, description: values.description,
             });
             await refresh();

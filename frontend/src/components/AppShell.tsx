@@ -1,44 +1,56 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
+import { TabIcon, type TabIconName } from './TabIcon';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarDays, LayoutDashboard, ListTodo, LogOut, Menu, MessageCircle, Search, Settings, Users } from 'lucide-react';
-import { useLinkStatus } from 'next/link';
-import { Brand } from './Brand';
-import { TabIcon, type TabIconName } from './TabIcon';
+import { BriefcaseBusiness, CalendarDays, ClipboardList, LayoutDashboard, ListTodo, LogOut, Menu, Mic, Search, Settings, Users } from 'lucide-react';
+import { Brand, Mark } from './Brand';
 import { Modal } from './ui/dialog';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
-import { Failed, Loading, Select, Spinner } from './ui/kit';
-import { firmsApi, readActiveFirm, readBusy, subscribeActiveFirm, subscribeBusy, writeActiveFirm } from '@/lib/api';
+import { Failed, Loading, Spinner, Select } from './ui/kit';
+import { firmsApi, readBusy, subscribeBusy, readActiveFirm, subscribeActiveFirm, writeActiveFirm } from '@/lib/api';
 import { createClient } from '@/lib/supabase';
 import { roleLabels, useMatterOptions, WorkspaceContext } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 
-const navigation = [
+export const navigation = [
   { name: 'Today', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Assistant', href: '/dashboard/capture', icon: MessageCircle },
+  { name: 'Clerk', href: '/dashboard/capture', icon: Mic },
   { name: 'Matters', href: '/dashboard/matters', icon: BriefcaseBusiness },
   { name: 'Diary', href: '/dashboard/diary', icon: CalendarDays },
   { name: 'Tasks', href: '/dashboard/tasks', icon: ListTodo },
+  { name: 'Work queue', href: '/dashboard/work-queue', icon: ClipboardList },
   { name: 'Clients', href: '/dashboard/clients', icon: Users },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
-function Nav({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
+function NavIcon({ icon: Icon, className }: { icon: typeof Menu; className: string }) {
+  const { pending } = useLinkStatus();
+  if (pending) return <span className={cn('flex shrink-0 items-center justify-center', className)}><Spinner /></span>;
+  return <Icon className={cn('shrink-0', className)} aria-hidden="true" />;
+}
+
+function ProgressBar() {
+  const busy = useSyncExternalStore(subscribeBusy, readBusy, () => false);
+  return busy ? <div role="progressbar" aria-label="Working" className="progress fixed inset-x-0 top-0 z-[300] h-0.5" /> : null;
+}
+
+type Route = { pathname: string; linkTo: (href: string) => string };
+
+function Nav({ pathname, linkTo, onNavigate }: Route & { onNavigate?: () => void }) {
   return (
     <nav aria-label="Main">
-      <ul className="space-y-0.5">
+      <ul className="grid gap-1 max-lg:grid-cols-2">
         {navigation.map((item) => {
           const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
           return (
             <li key={item.href}>
-              <Link href={item.href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
-                className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium', active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}>
-                <NavIcon icon={item.icon} className="h-4 w-4" />
+              <Link href={linkTo(item.href)} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+                className={cn('flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-10', active ? 'bg-primary/10 font-semibold text-foreground [&_svg]:text-primary' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}>
+                <NavIcon icon={item.icon} className="size-[18px]" />
                 {item.name}
               </Link>
             </li>
@@ -52,26 +64,12 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
 const tabs: { name: string; href: string; icon: TabIconName }[] = [
   { name: 'Today', href: '/dashboard', icon: 'today' },
   { name: 'Matters', href: '/dashboard/matters', icon: 'matters' },
-  { name: 'Assistant', href: '/dashboard/capture', icon: 'assistant' },
+  { name: 'Clerk', href: '/dashboard/capture', icon: 'assistant' },
   { name: 'Diary', href: '/dashboard/diary', icon: 'diary' },
   { name: 'Tasks', href: '/dashboard/tasks', icon: 'tasks' },
 ];
 
-/** Spins as soon as the link is tapped, so a slow page never looks like a dead button. */
-function NavIcon({ icon: Icon, className }: { icon: typeof Menu; className: string }) {
-  const { pending } = useLinkStatus();
-  if (pending) return <span className={cn('flex shrink-0 items-center justify-center', className)}><Spinner /></span>;
-  return <Icon className={cn('shrink-0', className)} aria-hidden="true" />;
-}
-
-function ProgressBar() {
-  const busy = useSyncExternalStore(subscribeBusy, readBusy, () => false);
-  return busy ? <div role="progressbar" aria-label="Working" className="progress fixed inset-x-0 top-0 z-[300] h-0.5" /> : null;
-}
-
-/** Icon bar on phones. The highlight slides the moment a tab is tapped, before the page loads. */
-function TabBar() {
-  const pathname = usePathname();
+function TabBar({ pathname, linkTo }: Route) {
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
   if (tapped && tapped.from !== pathname) setTapped(null);
   const path = tapped?.from === pathname ? tapped.href : pathname;
@@ -91,7 +89,7 @@ function TabBar() {
           return (
             <Link
               key={tab.href}
-              href={tab.href}
+              href={linkTo(tab.href)}
               prefetch
               aria-label={tab.name}
               aria-current={active ? 'page' : undefined}
@@ -116,27 +114,45 @@ function TabBar() {
 
 /** Ctrl/⌘ K: jump to a page or matter. */
 function Switcher({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
   const matters = useMatterOptions();
+  return <SearchDialog onClose={onClose} matters={matters.data} loading={matters.isPending} failed={matters.isError} />;
+}
+
+type SearchProps = {
+  onClose: () => void;
+  matters?: { value: string; label: string }[];
+  loading?: boolean;
+  failed?: boolean;
+  linkTo?: Route['linkTo'];
+};
+
+function SearchDialog({ onClose, matters, loading, failed, linkTo = identity }: SearchProps) {
+  const router = useRouter();
   const [term, setTerm] = useState('');
   const results = useMemo(() => {
     const all = [
       ...navigation.map((item) => ({ href: item.href, label: item.name })),
-      ...(matters.data ?? []).map((matter) => ({ href: `/dashboard/matters/${matter.value}`, label: matter.label })),
+      ...(matters ?? []).map((matter) => ({ href: `/dashboard/matters/${matter.value}`, label: matter.label })),
     ];
-    return all.filter((item) => item.label.toLowerCase().includes(term.toLowerCase())).slice(0, 10);
-  }, [matters.data, term]);
-  const open = (href: string) => { onClose(); router.push(href); };
+    return all.filter((item) => item.label.toLowerCase().includes(term.trim().toLowerCase())).slice(0, 10);
+  }, [matters, term]);
+  const open = (href: string) => { onClose(); router.push(linkTo(href)); };
 
   return (
     <Modal open onClose={onClose} title="Go to">
       <form onSubmit={(event) => { event.preventDefault(); if (results[0]) open(results[0].href); }}>
         <Input autoFocus value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Page or matter" aria-label="Search pages and matters" />
       </form>
-      <ul className="mt-3">
+      {loading && <p role="status" className="mt-3 text-sm text-muted-foreground">Loading matters?</p>}
+      {failed && <p role="alert" className="mt-3 text-sm text-warning">Matter search unavailable. You can still search pages.</p>}
+      {!loading && !results.length && <p role="status" className="mt-4 text-sm text-muted-foreground">No matches. Try another name.</p>}
+      <ul className="mt-3 divide-y">
         {results.map((item) => (
           <li key={item.href}>
-            <button type="button" onClick={() => open(item.href)} className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted">{item.label}</button>
+            <button type="button" onClick={() => open(item.href)} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-muted focus-visible:bg-muted">
+              <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
+              <span className="text-xs text-muted-foreground">{item.href.startsWith('/dashboard/matters/') ? 'Matter' : 'Page'}</span>
+            </button>
           </li>
         ))}
       </ul>
@@ -150,10 +166,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const firms = useQuery({ queryKey: ['firms'], queryFn: firmsApi.list });
   // undefined on the server and during hydration: localStorage only exists in the browser.
   const selected = useSyncExternalStore(subscribeActiveFirm, readActiveFirm, () => undefined);
-  const [menu, setMenu] = useState(false);
-  const [switcher, setSwitcher] = useState(false);
-  const [leaving, setLeaving] = useState<'ask' | 'going' | null>(null);
-
   const list = firms.data;
   const firm = list?.find((item) => item.id === selected) ?? (list?.length === 1 ? list[0] : undefined);
 
@@ -171,17 +183,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     else if (firm.id !== selected) writeActiveFirm(firm.id);
   }, [selected, list, firm, router]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSwitcher(true); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const askSignOut = () => { setMenu(false); setLeaving('ask'); };
   const signOut = async () => {
-    setLeaving('going');
     await createClient().auth.signOut();
     writeActiveFirm(null);
     queryClient.clear();
@@ -197,7 +199,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   if (firms.isError) return <main className="mx-auto max-w-md py-20"><Failed error={firms.error} retry={() => void firms.refetch()} /></main>;
-  // The page's own shape while the firm loads, not a line of text on a blank screen.
   if (!firm || firm.id !== selected || !list) {
     return (
       <div className="lg:pl-56">
@@ -207,56 +208,100 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+
   return (
     <WorkspaceContext.Provider value={{ firm, firms: list }}>
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
+      <WorkspaceFrame role={roleLabels[firm.membership.role]} signOut={signOut} firmControl={
+        list.length > 1 ? (
+          <Select aria-label="Active firm" value={firm.id} onChange={event => switchFirm(event.target.value)} className="max-w-60 text-sm">
+            {list.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select>
+        ) : <p className="truncate text-sm font-semibold">{firm.name}</p>
+      }>
+        {children}
+      </WorkspaceFrame>
+    </WorkspaceContext.Provider>
+  );
+}
+
+const identity = (href: string) => href;
+
+type FrameProps = {
+  children: React.ReactNode;
+  role: string;
+  signOut?: () => void;
+  firmControl: React.ReactNode;
+  preview?: Route & { matters: SearchProps['matters'] };
+};
+
+export function WorkspaceFrame({ children, role, firmControl, signOut, preview }: FrameProps) {
+  const pathname = usePathname();
+  const route = preview ?? { pathname, linkTo: identity };
+  const [menu, setMenu] = useState(false);
+  const [switcher, setSwitcher] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSwitcher(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const [leaving, setLeaving] = useState<'ask' | 'going' | null>(null);
+  const exitButton = signOut && (
+    <div>
+      <Link href="/workspace" onClick={() => setMenu(false)} className="block rounded-md px-3 py-3 text-sm hover:bg-muted">Workspaces and invitations</Link>
+      <button type="button" onClick={() => { setMenu(false); setLeaving('ask'); }} className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+      <LogOut className="size-4" />Sign out
+      </button>
+    </div>
+  );
+
+  return (
+    <>
       <ProgressBar />
-      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border bg-background p-3 lg:flex">
-        <Link href="/dashboard" className="px-2 py-1"><Brand /></Link>
-        <Nav />
-        <div className="mt-auto"><Link href="/workspace" className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4" />Sign out</button></div>
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
+      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-5 border-r border-border overflow-y-auto bg-card p-3 lg:flex">
+        <Link href={route.linkTo("/dashboard")} className="px-2 py-1"><Brand /></Link>
+        <Nav {...route} />
+        <div className="mt-auto border-t pt-3">
+          <p className="px-3 py-2 text-xs font-medium text-muted-foreground">{role}</p>
+          {exitButton}
+        </div>
       </aside>
       <div className="lg:pl-56">
-        <header className="app-header sticky top-0 z-40 flex h-14 items-center gap-3 px-4 sm:px-6">
-          {list.length > 1 ? (
-            <Select aria-label="Active firm" value={firm.id} onChange={(event) => switchFirm(event.target.value)} className="h-8 max-w-52 text-sm">
-              {list.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </Select>
-          ) : (
-            <p className="truncate text-sm font-medium">{firm.name}</p>
-          )}
-          <div className="ml-auto flex shrink-0 items-center rounded-full border border-foreground/10 bg-card/80 backdrop-blur-xl">
-            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90"><Search className="h-5 w-5" /></button>
-            <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 lg:hidden"><Menu className="h-5 w-5" /></button>
+        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-md sm:px-6">
+          <Mark className="size-7 shrink-0 text-primary lg:hidden" />
+          {firmControl}
+          <div className="ml-auto shrink-0">
+            <button type="button" onClick={() => setSwitcher(true)} aria-label="Search (Ctrl K)" aria-haspopup="dialog"
+              className="flex size-11 items-center justify-center gap-3 rounded-md text-sm text-muted-foreground hover:bg-muted hover:text-foreground sm:h-9 sm:w-auto sm:border sm:bg-card sm:px-3">
+              <Search className="size-4" />
+              <span className="hidden sm:inline">Search pages and matters</span>
+              <kbd className="hidden rounded-sm border bg-background px-1.5 font-sans text-xs lg:inline">Ctrl K</kbd>
+            </button>
           </div>
+          <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted lg:hidden"><Menu className="size-5" /></button>
         </header>
         <main id="content" className="mx-auto max-w-5xl space-y-6 px-4 pb-24 pt-6 sm:px-6 lg:pb-10">{children}</main>
       </div>
-      <TabBar />
+      <TabBar {...route} />
       {menu && (
-        <Modal open onClose={() => setMenu(false)} title="Menu" description={roleLabels[firm.membership.role]}>
-          <ul className="space-y-1">
-            {navigation.filter((item) => !tabs.some((tab) => tab.href === item.href)).map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} onClick={() => setMenu(false)} className="flex h-14 items-center gap-3 rounded-xl px-3 text-base font-medium active:bg-muted">
-                  <item.icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  {item.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 border-t border-border pt-2"><Link href="/workspace" onClick={() => setMenu(false)} className="block rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted">Workspaces and invitations</Link><button type="button" onClick={askSignOut} className="flex h-14 w-full items-center gap-3 rounded-xl px-3 text-base text-destructive active:bg-muted"><LogOut className="h-5 w-5" />Sign out</button></div>
+        <Modal open onClose={() => setMenu(false)} title="Menu" description={role}>
+          <Nav {...route} onNavigate={() => setMenu(false)} />
+          {exitButton}
         </Modal>
       )}
-      {leaving && (
-        <Modal open onClose={() => setLeaving(null)} title="Sign out?" description="You will need your email and password to get back in.">
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="outline" onClick={() => setLeaving(null)} disabled={leaving === 'going'}>Stay signed in</Button>
-            <Button onClick={() => void signOut()} disabled={leaving === 'going'}>{leaving === 'going' && <Spinner />}Sign out</Button>
+      {leaving && signOut && (
+        <Modal open onClose={() => setLeaving(null)} title="Sign out?" description="You will need to sign in again to open your workspace.">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={leaving === 'going'} onClick={() => setLeaving(null)}>Stay signed in</Button>
+            <Button disabled={leaving === 'going'} onClick={() => { setLeaving('going'); signOut(); }}>{leaving === 'going' && <Spinner />}Sign out</Button>
           </div>
         </Modal>
       )}
-      {switcher && <Switcher onClose={() => setSwitcher(false)} />}
-    </WorkspaceContext.Provider>
+      {switcher && (preview ? <SearchDialog {...preview} onClose={() => setSwitcher(false)} /> : <Switcher onClose={() => setSwitcher(false)} />)}
+    </>
   );
 }

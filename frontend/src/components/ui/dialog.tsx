@@ -31,11 +31,11 @@ export function Modal({ open, onClose, title, description, children, wide }: {
   return (
     <Radix.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Radix.Portal>
-        <Radix.Overlay className="sheet-shade fixed inset-0 z-[100] bg-black/60" />
+        <Radix.Overlay className="sheet-shade fixed inset-0 z-[100] bg-black/45 backdrop-blur-xs" />
         <Radix.Content
           ref={panel}
           {...(description ? {} : { 'aria-describedby': undefined })}
-          className={`sheet fixed inset-x-0 bottom-0 z-[101] max-h-[92dvh] overflow-y-auto rounded-t-3xl border border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}
+          className={`sheet fixed inset-x-0 bottom-0 z-[101] max-h-[92dvh] overflow-y-auto rounded-t-lg border border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'}`}
         >
           <div
             className="flex touch-none justify-center pb-1 pt-3 sm:hidden"

@@ -21,10 +21,10 @@ export function PageHeader({ title, description, action }: { title: string; desc
 }
 
 const tones = {
-  neutral: 'border-border text-muted-foreground',
-  warning: 'border-warning/50 text-warning',
-  danger: 'border-destructive/50 text-destructive',
-  success: 'border-success/50 text-success',
+  neutral: 'border-border bg-muted text-muted-foreground',
+  warning: 'border-warning/25 bg-warning/10 text-warning',
+  danger: 'border-destructive/25 bg-destructive/10 text-destructive',
+  success: 'border-success/25 bg-success/10 text-success',
 };
 export type Tone = keyof typeof tones;
 
@@ -34,7 +34,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
 
 export function Panel({ title, action, children, className }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn('overflow-hidden rounded-2xl border border-border bg-card', className)}>
+    <section className={cn('overflow-hidden rounded-lg border border-border bg-card shadow-xs', className)}>
       {title && (
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>
@@ -78,7 +78,7 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
 }
 
 export function Select({ className, ...props }: React.ComponentProps<'select'>) {
-  return <select className={cn('h-11 sm:h-10 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base md:text-sm', className)} {...props} />;
+  return <select className={cn('h-11 sm:h-9 w-full min-w-0 rounded-md border border-input bg-card shadow-xs disabled:opacity-50 aria-invalid:border-destructive px-3 text-base md:text-sm', className)} {...props} />;
 }
 
 export type Option = { value: string; label: string };
@@ -87,7 +87,7 @@ export const toOptions = (labels: Record<string, string>): Option[] => Object.en
 export type Field = {
   name: string;
   label: string;
-  type?: 'text' | 'email' | 'textarea' | 'select' | 'date' | 'datetime-local' | 'checkbox';
+  type?: 'text' | 'email' | 'textarea' | 'select' | 'date' | 'time' | 'datetime-local' | 'checkbox';
   options?: Option[];
   required?: boolean;
   minLength?: number;
@@ -107,7 +107,7 @@ type FormDialogProps = {
   initial: FormValues;
   submitLabel: string;
   /** Other things that can be done with this record, under the form. */
-  actions?: { label: string; run: () => void }[];
+  actions?: { label: string; run: (values: FormValues) => void }[];
   /** `confirmed` is true when the user submits again after a warning. */
   onSubmit: (values: FormValues, confirmed: boolean) => Promise<unknown>;
   onClose: () => void;
@@ -182,7 +182,7 @@ export function FormDialog({ title, description, fields, initial, submitLabel, a
         <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" disabled={busy}>{busy && <Spinner />}{warned ? 'Save anyway' : submitLabel}</Button>
-          {actions?.map((action) => <Button key={action.label} type="button" variant="ghost" className="sm:mr-auto sm:order-first" onClick={action.run} disabled={busy}>{action.label}</Button>)}
+          {actions?.map((action) => <Button key={action.label} type="button" variant="ghost" className="sm:mr-auto sm:order-first" onClick={() => action.run(values)} disabled={busy}>{action.label}</Button>)}
         </div>
       </form>
     </Modal>
