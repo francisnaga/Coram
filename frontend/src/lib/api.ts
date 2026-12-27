@@ -20,7 +20,7 @@ export const readActiveFirm = (): string | null => {
 /** Saved conversations must not be left for the next person on this device. */
 export const clearChats = () => {
   try {
-    for (const key of Object.keys(window.localStorage)) if (key.startsWith('coram.clerk.')) window.localStorage.removeItem(key);
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith('coram.clerk')) window.localStorage.removeItem(key);
   } catch { /* storage unavailable */ }
 };
 

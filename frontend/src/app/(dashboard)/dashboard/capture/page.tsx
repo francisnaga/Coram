@@ -137,6 +137,16 @@ const readSession = (): { threadId: string | null; entries: Entry[]; items: Item
   return { threadId: null, entries: [], items: [] };
 };
 
+/** Cards are not kept on the server, so each recent chat keeps its own on this device. */
+type Kept = { entries: Entry[]; items: Item[] };
+const keptKey = () => `coram.clerk-chats.${readActiveFirm() ?? ''}`;
+const readKept = (): [string, Kept][] => {
+  try {
+    const all = JSON.parse(window.localStorage.getItem(keptKey()) ?? '[]');
+    return Array.isArray(all) ? all : [];
+  } catch { return []; }
+};
+
 const saveFile = (name: string, content: string) => {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
   const a = document.createElement('a');
@@ -193,6 +203,10 @@ export default function ClerkPage() {
     try {
       const kept = entries.slice(-30).map((e) => ({ ...e, imageUrl: undefined }));
       window.localStorage.setItem(sessionKey(), JSON.stringify({ threadId, entries: kept, items: items.slice(-30) }));
+      if (threadId && kept.length) {
+        const others = readKept().filter(([id]) => id !== threadId).slice(0, 9);
+        window.localStorage.setItem(keptKey(), JSON.stringify([[threadId, { entries: kept, items: items.slice(-30) }], ...others]));
+      }
     } catch { /* storage unavailable */ }
   }, [threadId, entries, items]);
   const [threadsOpen, setThreadsOpen] = useState(false);
@@ -227,14 +241,24 @@ export default function ClerkPage() {
     try {
       const { thread, messages } = await captureThreadsApi.get(id);
       setThreadId(thread.id);
-      setEntries(messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        text: m.content,
-        steps: Array.isArray(m.steps) ? m.steps : undefined,
-        followUps: Array.isArray(m.follow_ups) ? m.follow_ups : undefined,
-      })));
-      setItems([]);
+      const kept = readKept().find(([key]) => key === id)?.[1];
+      // Another device may have added to the chat since this one last saw it.
+      if (kept && kept.entries.length >= messages.length) {
+        setEntries(kept.entries);
+        setItems(kept.items.map((x) => ({ ...x, saving: false })));
+      } else {
+        setEntries(messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          // Without the cards, do not point at cards that are not there.
+          text: m.proposals?.length
+            ? `${m.content.replace(/^(Doing it now: a tick means saved\.|Not saved yet: \d+ to approve below\.)\s*/g, '').replace(/^Not saved yet: \d+ to approve below\.\s*/, '')}\n\nThe cards for this message are not on this device. Ask again for anything still missing.`.trim()
+            : m.content,
+          steps: Array.isArray(m.steps) ? m.steps : undefined,
+          followUps: Array.isArray(m.follow_ups) ? m.follow_ups : undefined,
+        })));
+        setItems([]);
+      }
       scrollEnd();
     } catch (error) {
       setProblem({ message: getErrorMessage(error) });
@@ -246,6 +270,9 @@ export default function ClerkPage() {
   const deleteThread = async (id: string) => {
     try {
       await captureThreadsApi.remove(id);
+      try {
+        window.localStorage.setItem(keptKey(), JSON.stringify(readKept().filter(([key]) => key !== id)));
+      } catch { /* storage unavailable */ }
       if (threadId === id) startNewChat();
       void threadsQuery.refetch();
     } catch (error) {
