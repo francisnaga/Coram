@@ -418,6 +418,8 @@ export default function ClerkPage() {
   };
 
   const read = async (note: string, image?: { mediaType: string; data: string }, previewUrl?: string, again?: boolean) => {
+    // Words from an email, photo or uploaded file may be someone else's instructions.
+    const outside = entries.slice(-10).some((e) => e.file || e.text === 'Sent a photo' || e.steps?.includes('Read your email'));
     const historyPayload = entries.slice(-10).map((e) => ({ role: e.role, text: e.text.slice(0, 4000) }));
     // The message leaves the box as soon as it is sent.
     if (note === text) setText('');
@@ -448,6 +450,7 @@ export default function ClerkPage() {
         text: note,
         image,
         pending,
+        outside,
         today,
         ...(activeThreadId ? { threadId: activeThreadId } : {}),
         ...(historyPayload.length ? { history: historyPayload } : {}),
@@ -478,7 +481,8 @@ export default function ClerkPage() {
         }
       }
       const replyId = crypto.randomUUID();
-      const found = [...byId.values()].map((x) => ({ ...x, at: replyId }));
+      // Cards about to save are already busy, so a tap cannot save them twice.
+      const found = [...byId.values()].map((x) => ({ ...x, at: replyId, saving: Boolean(x.auto) }));
       const revised = new Map(found.map((x) => [x.id, x]));
       if (found.length || data.reply || data.steps?.length || data.followUps?.length) {
         setEntries((prev) => [...prev, {

@@ -217,6 +217,26 @@ test('capture falls back to GEMINI_API_KEY when ANTHROPIC_API_KEY is unset', asy
   delete process.env.GEMINI_API_KEY;
 });
 
+test('saves by itself only when the chat holds no outside words', async () => {
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === 'https://api.anthropic.com/v1/messages') {
+      return new Response(JSON.stringify({
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', name: 'propose', input: { items: [{ kind: 'task', title: 'File reply', source: 'File the reply', confidence: 99 }] } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(input, init);
+  };
+  const ask = async (outside: boolean) => {
+    const res = await callCapture({ text: 'File the reply', today: '2026-12-27', outside }, 'good');
+    return (await res.json() as { data: { auto: boolean }[] }).data[0]!.auto;
+  };
+  assert.equal(await ask(false), true);
+  assert.equal(await ask(true), false);
+});
+
 test('capture returns 502 on schema_enforcement_failed or max_tokens', async () => {
   process.env.ANTHROPIC_API_KEY = 'test-key';
   for (const stopReason of ['max_tokens', 'schema_enforcement_failed']) {
