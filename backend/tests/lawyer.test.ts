@@ -1,6 +1,7 @@
 /// <reference path="../src/types/express.d.ts" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { aboutSomeoneElse, asksTheUser } from '../src/lib/guards';
 import { matchMatters } from '../src/lib/lookup';
 import { askGemini, callGemini } from '../src/lib/gemini';
 import { BOLA, day } from '../eval/chambers';
@@ -145,4 +146,19 @@ test('a new phone number is warned about for the right reason', async () => {
   const card = await cardFor("Mrs Okonkwo's new number is 0805 111 2222", { kind: 'update_client', clientRef: 'C1', matter: 'Mrs Ifeoma Okonkwo', contactInfo: '0805 111 2222' });
   assert.notEqual(card.auto, true);
   assert.match(card.unsure!, /replaces/);
+});
+
+test("the Clerk's own question is never offered as the user's reply", () => {
+  assert.equal(asksTheUser('Which matter does this relate to?', 'Which matter does this relate to?'), true);
+  assert.equal(asksTheUser('Should I set a reminder?', ''), true);
+  assert.equal(asksTheUser('What is overdue?', 'Done.'), false);
+  assert.equal(asksTheUser('Okeke v. Eze', 'Which matter?'), false);
+});
+
+test('words about someone else do not file under whichever matter was picked', () => {
+  const said = "I've served the notice to quit on Bakare";
+  assert.equal(aboutSomeoneElse(said, 'MAT-2026-00001 Landis Boots Matter', []), true);
+  assert.equal(aboutSomeoneElse(said, 'CH/2026/007 Possession of shop Tunde Bakare', []), false);
+  assert.equal(aboutSomeoneElse('File the reply', 'M-1 Okafor', []), false);
+  assert.equal(aboutSomeoneElse('Ask Bola to draft it', 'M-1 Okafor', ['Bola Adeyemi']), false);
 });

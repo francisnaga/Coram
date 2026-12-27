@@ -320,7 +320,7 @@ export default function ClerkPage() {
       }
       if (x.updates) {
         if (x.kind === 'task') {
-          await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined });
+          await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined, status: x.status === 'completed' ? 'completed' : undefined });
         } else {
           await diaryApi.update(x.updates, { title, startsAt: when, allDay: !x.time, location: x.location || undefined });
         }
@@ -335,6 +335,8 @@ export default function ClerkPage() {
           description: x.source.slice(0, 5000),
         });
         savedId = res.data.data.id;
+        // "I have served it": record the task and tick it off in one go.
+        if (x.status === 'completed') await tasksApi.update(savedId, { status: 'completed' });
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.taskId!, {
           title: x.detail?.trim().slice(0, 180) || undefined,
@@ -501,7 +503,7 @@ export default function ClerkPage() {
             date: x.date || match.date, time: x.time || match.time, location: x.location || match.location,
             memberId: match.kind === 'task' ? x.memberId || match.memberId : match.memberId,
           };
-          const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
+          const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority', 'status'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
           if (!changed) continue;
           const id = crypto.randomUUID();
           byId.set(id, { ...next, id, updates: match.savedId, replaces: match.id });
@@ -733,6 +735,8 @@ export default function ClerkPage() {
                 {x.source && (x.unsure || x.quoteVerified === false) && (
                   <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">“{x.source}”</p>
                 )}
+
+                {x.kind === 'task' && x.status === 'completed' && <p className="text-sm font-medium">Will be saved as completed</p>}
 
                 {(x.kind === 'update_task' || x.kind === 'update_matter') && x.status && (
                   <p className="text-sm font-medium">Status will change to {taskStatuses[x.status as TaskStatus] ?? x.status.replace('_', ' ')}</p>

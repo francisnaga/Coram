@@ -57,3 +57,20 @@ export const tidyReply = (reply: string | undefined, asked: string) => {
   if (CITES.test(out) && !/\b(verify|confirm|check)\b/i.test(out)) out = `${out}\n\nCheck this citation against the law itself before relying on it. It was not looked up.`;
   return out;
 };
+
+/**
+ * The words name somebody (a capital inside a sentence) and share nothing with this record.
+ * "File the reply" names nobody, so whatever the model chose from context stands.
+ */
+export const aboutSomeoneElse = (said: string, record: string, staff: string[]) => {
+  const spoken = new Set(tokens(said));
+  if (tokens(record).some((w) => w.length > 2 && !COMMON.has(w) && spoken.has(w))) return false;
+  const ours = new Set(staff.flatMap(tokens));
+  const names = said.match(/(?<!^|[.!?\n]\s*)\b\p{Lu}\p{Ll}{2,}/gmu) ?? [];
+  return names.some((n) => !COMMON.has(n.toLowerCase()) && !ours.has(n.toLowerCase()));
+};
+
+/** A tappable reply is sent as the user's words, so the assistant's own question must never be one. */
+export const asksTheUser = (chip: string, reply: string) => /\?\s*$/.test(chip)
+  && (reply.toLowerCase().includes(chip.trim().toLowerCase())
+    || /^\s*(which|do you|did you|would you|are you|is this|is it|should i|shall i|can you (confirm|tell))\b|\b(this|it) (relate|belong)/i.test(chip));
