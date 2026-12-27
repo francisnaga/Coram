@@ -15,6 +15,8 @@ const input = z.object({
   image: z.object({ mediaType: z.enum(['image/jpeg', 'image/png']), data: z.string().max(3_500_000) }).optional(),
   today: z.string().max(40),
   threadId: z.string().uuid().optional(),
+  /** The chat holds words from an email, photo or uploaded file, so nothing saves by itself. */
+  outside: z.boolean().optional(),
   pending: z.array(z.object({ draftRef: z.string().max(8), kind: z.string().max(30), title: z.string().max(300),
     date: z.string().max(20).optional(), time: z.string().max(10).optional(), priority: z.string().max(10).optional(),
     location: z.string().max(240).optional(), saved: z.boolean().optional() })).max(20).optional(),
@@ -247,6 +249,9 @@ const resolve = (
   const quoteWarning = verifyQuoteInText(rawText, x.source);
   if (quoteWarning) unsure ??= quoteWarning;
 
+  // Changing or removing a task never moves it to someone else unless a person was named.
+  if (x.kind === 'update_task' && !x.assignee) person = undefined;
+
   // A named person who could not be matched is never silently replaced.
   if (x.assignee && !person) unsure ??= `Who is “${x.assignee}”?`;
   if (person && person.membership_id !== self.id && !['principal', 'administrator'].includes(self.role)) {
@@ -440,7 +445,7 @@ router.post('/', requireAuth, requireFirmContext, limited,
     if (!anthropicKey && !geminiKey) throw new HttpError(503, 'AI capture is not set up yet.');
     const parsed = input.safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, 'Add some text or a smaller photo.');
-    const { text, image, today, threadId, history, pending } = parsed.data;
+    const { text, image, today, threadId, history, pending, outside } = parsed.data;
     const mailToken = req.get('x-google-token')?.slice(0, 2048) || undefined;
     const ctx = await loadContext(req);
     const self = { id: req.firm!.membershipId, role: req.firm!.role };
@@ -596,7 +601,7 @@ ${describe(ctx, self.id)}`;
     // Typed details often arrive over several turns. A photo is only checked against its own note.
     const said = image ? text : [...recentHistory.filter((m) => m.role === 'user').map((m) => m.text), text, ...fetched].join('\n');
     // Anything prepared after reading email waits for a tap: an email must never write by itself.
-    const resolvedItems = decide(result.data.items.map((x) => ({ ...resolve(x, ctx, self, said), ...(readMail ? { review: true } : {}) })), readMail || Boolean(image));
+    const resolvedItems = decide(result.data.items.map((x) => ({ ...resolve(x, ctx, self, said), ...(readMail ? { review: true } : {}) })), readMail || Boolean(image) || Boolean(outside));
     const followUps = (result.data.followUps ?? []).map((f) => f.trim()).filter(Boolean).slice(0, 3);
     const clash = resolvedItems.filter((x) => !x.draftRef && x.date
       && ['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up'].includes(x.kind)
