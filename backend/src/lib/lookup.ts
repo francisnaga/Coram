@@ -11,7 +11,7 @@ export const lookUpTool = {
     required: ['area', 'query', 'from', 'to'],
     properties: {
       area: { type: 'string', enum: ['diary', 'tasks', 'matters', 'matter_file', 'clients'] },
-      query: { type: 'string', description: 'Words to match in the title or name; empty for all' },
+      query: { type: 'string', description: 'Words to match in a title or name; for matters also a party name or reference. Empty for all' },
       from: { type: 'string', description: 'YYYY-MM-DD for diary and tasks, or empty' },
       to: { type: 'string', description: 'YYYY-MM-DD for diary and tasks, or empty' },
     },
@@ -29,6 +29,24 @@ export const mailTool = {
 
 export type LookUp = { area: 'diary' | 'tasks' | 'matters' | 'matter_file' | 'clients'; query?: string; from?: string; to?: string };
 const day = /^\d{4}-\d{2}-\d{2}$/;
+
+type MatterRow = { reference?: string; title?: string; matter_parties?: { party_name?: string }[] | null };
+const FILLER = new Set(['v', 'vs', 'versus', 'and', 'the', 'of', 'in', 're', 'matter', 'case', 'file', 'suit', 'no', 'mr', 'mrs', 'ms', 'chief', 'dr']);
+
+/**
+ * Lawyers name a file by a party or a number as often as by its title, so match all
+ * three here. Keeps the rows that match the most words.
+ */
+export const matchMatters = <T extends MatterRow>(rows: T[], query: string): T[] => {
+  const words = query.toLowerCase().split(/[\s,.;:()"'\u2019]+/).filter((w) => w.length > 1 && !FILLER.has(w));
+  if (!words.length) return rows;
+  const scored = rows.map((row) => {
+    const text = [row.reference, row.title, ...(row.matter_parties ?? []).map((p) => p.party_name)].join(' ').toLowerCase();
+    return { row, hits: words.filter((w) => text.includes(w)).length };
+  });
+  const best = Math.max(0, ...scored.map((x) => x.hits));
+  return best ? scored.filter((x) => x.hits === best).map((x) => x.row) : [];
+};
 
 /** Returns rows; the caller turns them into keys the model can act on. */
 export const lookUp = async (db: Db, firmId: string, ask: LookUp): Promise<Record<string, unknown>[]> => {
@@ -53,10 +71,11 @@ export const lookUp = async (db: Db, firmId: string, ask: LookUp): Promise<Recor
     if (like) query = query.ilike('name', like);
   } else {
     query = db.from('matters').select('id, reference, title, status, priority, description, matter_parties(party_name, relationship_role), matter_assignments(membership_id, assignment_role, revoked_at)')
-      .eq('firm_id', firmId).order('updated_at', { ascending: false }).limit(ask.area === 'matter_file' ? 3 : 40);
-    if (like) query = query.ilike('title', like);
+      .eq('firm_id', firmId).order('updated_at', { ascending: false }).limit(500);
   }
   const { data, error } = await query;
   if (error) throw new Error('That search failed.');
-  return Array.isArray(data) ? data as Record<string, unknown>[] : [];
+  const rows = Array.isArray(data) ? data as Record<string, unknown>[] : [];
+  if (ask.area !== 'matters' && ask.area !== 'matter_file') return rows;
+  return matchMatters(rows, ask.query ?? '').slice(0, ask.area === 'matter_file' ? 3 : 40);
 };

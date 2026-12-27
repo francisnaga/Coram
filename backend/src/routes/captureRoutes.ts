@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
 import { firmContext, HttpError } from '../lib/http';
 import { searchMail } from '../lib/gmail';
-import { askGemini, type ToolOutput } from '../lib/gemini';
+import { askGemini, callGemini, type ToolOutput } from '../lib/gemini';
 import { lookUp, lookUpTool, mailTool, type LookUp } from '../lib/lookup';
 import { decide } from '../lib/decide';
 import { spokenText } from '../lib/speech';
@@ -238,10 +238,14 @@ const resolve = (
   const priority = x.priority === 'keep' ? current ?? 'normal' : x.priority;
   // Renaming or relocating an entry keeps the time it already has.
   let { date, time } = x;
-  if (x.kind === 'reschedule_diary_event' && existingEvent) {
+  if ((x.kind === 'reschedule_diary_event' || x.kind === 'adjourn_diary_event') && existingEvent) {
     const was = lagos(existingEvent.starts_at);
-    if (!date) { date = was.slice(0, 10); if (!time && !existingEvent.all_day) time = was.slice(11); }
+    if (!date && x.kind === 'reschedule_diary_event') date = was.slice(0, 10);
+    // A new date with no time said keeps the old time.
+    if (date && !time && !existingEvent.all_day) time = was.slice(11);
   }
+  // Echoing a task's own due date must not wipe its time of day.
+  if (x.kind === 'update_task' && existingTask?.due_at && !time && date === lagos(existingTask.due_at).slice(0, 10)) date = undefined;
 
   // Deterministic docproof checks: reject ungrounded quotes or [?] handwriting flags from auto-save.
   if (hasIllegibleMarker(x.source) || hasIllegibleMarker(x.title)) {
@@ -253,8 +257,17 @@ const resolve = (
   // Changing or removing a task never moves it to someone else unless a person was named.
   if (x.kind === 'update_task' && !x.assignee) person = undefined;
 
+  // A diary entry keeps whoever already has it: the chat has no way to move it.
+  if (changesEntry) {
+    const holder = ctx.people.find((p) => p.membership_id === existingEvent?.assigned_to_membership_id);
+    if (existingEvent && x.assignee && person?.membership_id !== existingEvent.assigned_to_membership_id) {
+      unsure ??= `I cannot change who handles a diary entry. It stays with ${holder ? nameOf(holder) : 'no one'}.`;
+    }
+    person = undefined;
+  }
+
   // A named person who could not be matched is never silently replaced.
-  if (x.assignee && !person) unsure ??= `Who is “${x.assignee}”?`;
+  if (x.assignee && !person && !changesEntry) unsure ??= `Who is “${x.assignee}”?`;
   if (person && person.membership_id !== self.id && !['principal', 'administrator'].includes(self.role)) {
     unsure ??= `Only a principal or administrator can assign to ${nameOf(person)}.`;
     person = undefined;
@@ -269,6 +282,15 @@ const resolve = (
   if (changesEntry && !existingEvent) unsure ??= 'Which diary entry is this?';
   if ((x.kind === 'update_matter' || x.kind === 'add_party') && !matter) unsure ??= 'Which matter is this?';
   if ((x.kind === 'update_client' || x.kind === 'archive_client') && !client) unsure ??= 'Which client is this?';
+  if (x.kind === 'update_task' && existingTask && !x.detail && !date && !x.status && !person && priority === (existingTask.priority ?? 'normal')) {
+    unsure ??= 'Nothing on this task would change. Make that change on the task itself.';
+  }
+  if (x.kind === 'update_matter' && matter && !x.detail && !x.status && priority === (matter.priority ?? 'normal')) {
+    unsure ??= 'Nothing on this matter would change. Notes and team are edited on the matter page.';
+  }
+  if (x.kind === 'update_client' && client?.contact_info && x.contactInfo && !x.contactInfo.includes(client.contact_info)) {
+    unsure ??= `This replaces “${clean(client.contact_info).slice(0, 80)}”. Check nothing else is lost.`;
+  }
   if (x.kind === 'invite_member' && !x.contactInfo?.includes('@')) unsure ??= 'What is their email address?';
   if (!person && !x.assignee && ['task', 'appointment', 'meeting', 'follow_up', 'hearing', 'filing_deadline'].includes(x.kind)) reason = 'Saved to you';
 
@@ -282,7 +304,7 @@ const resolve = (
     priority,
     ...(date ? { date } : {}),
     ...(time ? { time } : {}),
-    memberId: person?.membership_id ?? '',
+    memberId: (changesEntry ? existingEvent?.assigned_to_membership_id : person?.membership_id) ?? '',
     matterId: matter?.id ?? '',
     ...(client ? { clientId: client.id } : {}),
     ...(existingTask ? { taskId: existingTask.id } : {}),
@@ -473,6 +495,9 @@ How to work:
 
 Actions: task, hearing, filing_deadline, appointment, meeting, follow_up (new entries); update_task (change, reassign, complete or cancel a task); reschedule_diary_event, adjourn_diary_event, complete_diary_event, cancel_diary_event, verify_diary_event (an existing entry, by eventRef; never cancel and recreate to move something; verify only when the user says they have checked the date and is a principal or lawyer); client, update_client, archive_client; matter, update_matter (status or priority), add_party; invite_member (principal only; contactInfo is the email).
 
+Not possible from chat: changing who handles a diary entry, adding or removing people on a matter's team, removing a party, writing notes on a matter file, removing a task's due date, or changing a colleague's role. Say so plainly, name the page where it is done (the matter, the task or Settings), and do not prepare a different change instead.
+A client's contactInfo replaces everything on file.
+
 Priority: keep unless the speaker asks to change it (normal for a new record with none stated).
 Never invent a date, time, suit number, amount or name. Copy into source the exact words you relied on, from one message or one email.
 A matter is optional for every diary entry and task. Warn in reply about a clash with another entry at the same time.
@@ -582,25 +607,20 @@ ${describe(ctx, self.id)}`;
           role: m.role === 'clerk' ? 'model' : 'user',
           parts: [{ text: m.text }],
         }));
-        const reply = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          signal: AbortSignal.timeout(28_000),
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey! },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: jsonInstruction }] },
-            generationConfig: { responseMimeType: 'application/json' },
-            contents: [
-              ...priorContents,
-              {
-                role: 'user',
-                parts: [
-                  ...(image ? [{ inlineData: { mimeType: image.mediaType, data: image.data } }] : []),
-                  { text: text || 'Read this diary page or legal document photo.' },
-                ],
-              },
-            ],
-          }),
-        });
+        const reply = await callGemini(geminiKey!, model, {
+          systemInstruction: { parts: [{ text: jsonInstruction }] },
+          generationConfig: { responseMimeType: 'application/json' },
+          contents: [
+            ...priorContents,
+            {
+              role: 'user',
+              parts: [
+                ...(image ? [{ inlineData: { mimeType: image.mediaType, data: image.data } }] : []),
+                { text: text || 'Read this diary page or legal document photo.' },
+              ],
+            },
+          ],
+        }, 28_000);
         if (!reply.ok) throw new HttpError(502, 'The Gemini AI service did not respond. Try again.');
         const body = await reply.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
         const rawText = (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
