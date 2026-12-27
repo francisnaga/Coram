@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { matchMatters } from '../src/lib/lookup';
 import { askGemini, callGemini } from '../src/lib/gemini';
 import { BOLA, day } from '../eval/chambers';
+import { alsoFits, saidWhen, tidyReply } from '../src/lib/guards';
 import { start } from '../eval/run';
 
 const rows = [
@@ -102,4 +103,40 @@ test('Gemini: the backup model answers when the main one is overloaded, and says
   assert.equal(backedUp, true);
   assert.equal(asked.length, 2);
   assert.match(asked[1]!, /spare/);
+});
+
+test('a sure but wrong choice of record is caught in code', async () => {
+  const wrong = await cardFor("I've served the notice to quit on Bakare.", { kind: 'update_task', taskRef: 'T1', status: 'completed', confidence: 100 });
+  assert.notEqual(wrong.auto, true);
+  assert.match(wrong.unsure!, /notice to quit/);
+  const right = await cardFor("I've served the notice to quit on Bakare.", { kind: 'update_task', taskRef: 'T2', status: 'completed' });
+  assert.equal(right.auto, true);
+  const either = await cardFor('Move the Obi hearing to next week Friday', { kind: 'reschedule_diary_event', eventRef: 'E2', date: day(12) });
+  assert.notEqual(either.auto, true);
+  assert.match(either.unsure!, /also fits/);
+});
+
+test('a date nobody said is not saved', async () => {
+  const task = await cardFor('Remind me to file the appeal in the Bello matter', { kind: 'task', date: day(9) });
+  assert.equal(task.date, undefined);
+});
+
+test('the wording checks', () => {
+  const pool = [{ id: 'a', title: 'Client meeting with Alhaji Bello', context: 'Bello land dispute' }, { id: 'b', title: 'File reply (Bello)', context: 'Bello land dispute Alhaji Musa Bello' }];
+  assert.equal(alsoFits('Delete my meeting with Alhaji Bello', 'a', pool), undefined);
+  assert.equal(saidWhen('file the appeal in the Bello matter'), false);
+  for (const said of ['on Friday', 'by the fourteenth', 'in two weeks', 'tomorrow']) assert.equal(saidWhen(said), true, said);
+  assert.equal(tidyReply('**Overdue:** claim (T1, high, due today, M1 Okonkwo)', 'what is overdue'), 'Overdue: claim (high, due today, Okonkwo)');
+  assert.match(tidyReply('Six years, under Section 8(1)(a).', 'limitation?')!, /Check this citation/);
+  assert.match(tidyReply('Here is the wording.', 'Email Mrs Okonkwo the date')!, /cannot send/);
+});
+
+test('Gemini: after the main model fails, the next message goes straight to the backup', async () => {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input) => { asked.push(String(input)); return asked.length === 1 ? reply(503, {}) : proposal(); };
+  const once = () => askGemini({ key: 'k', model: 'tired', backup: 'spare', system: 's', tools: [], contents: [], run: async () => ({ output: '', failed: false }) });
+  try { await once(); await once(); } finally { globalThis.fetch = real; }
+  assert.equal(asked.length, 3);
+  assert.match(asked[2]!, /spare/);
 });

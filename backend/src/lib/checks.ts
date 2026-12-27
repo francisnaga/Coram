@@ -16,6 +16,10 @@ export const checkDiaryEntry = async (db: Db, firmId: string, body: {
 }, ignoreId?: string) => {
   const start = new Date(body.startsAt);
   if (start.getTime() < Date.now() - 86_400_000) throw new ConfirmError('That date is in the past. Check the year, then save anyway if it is right.');
+  const weekday = start.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Africa/Lagos' });
+  if (COURT.includes(body.eventType) && (weekday === 'Saturday' || weekday === 'Sunday')) {
+    throw new ConfirmError(`That date is a ${weekday}. Check the rules for the day, then save anyway if it is right.`);
+  }
   const { data } = await db.from('diary_events').select('id, title, assigned_to_membership_id, event_type')
     .eq('firm_id', firmId).eq('status', 'scheduled').eq('starts_at', start.toISOString()).limit(20);
   const same = (Array.isArray(data) ? data as Existing[] : []).filter((e) => e.id !== ignoreId);
