@@ -390,7 +390,7 @@ router.post('/transcribe', requireAuth, requireFirmContext, limited,
     // Whisper can say how sure it is of each stretch; other models only return text.
     if (model.includes('whisper')) form.append('response_format', 'verbose_json');
     form.append('language', 'en');
-    const hint = clean([...new Set(names)].join(', ')).slice(0, 600);
+    const hint = `Law office note: adjourned, adjournment, counter-affidavit, written address, statement of claim, cause list, preliminary objection. ${[...new Set(names)].join(', ').replace(/\s+/g, ' ').slice(0, 500)}`.trim();
     form.append('prompt', hint);
     const reply = await fetch(process.env.TRANSCRIBE_URL || 'https://api.groq.com/openai/v1/audio/transcriptions', {
       method: 'POST', signal: AbortSignal.timeout(60_000), headers: { authorization: `Bearer ${key}` }, body: form,
@@ -512,6 +512,8 @@ ${describe(ctx, self.id)}`;
     // Text fetched during the loop, so quotes taken from it can still be checked.
     const fetched: string[] = [];
     let readMail = false;
+    // True when the main model failed and a smaller one answered.
+    let backedUp = false;
     const runTool = async (name: string, asked: unknown): Promise<ToolOutput> => {
       let output: string;
       let failed = false;
@@ -599,6 +601,8 @@ ${describe(ctx, self.id)}`;
           ] },
         ],
         run: runTool,
+        backup: process.env.GEMINI_FALLBACK_MODEL === 'none' ? undefined : process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite',
+        onBackup: () => { backedUp = true; },
       });
       // Google refused the tools. Answer without look-ups rather than not at all.
       if (rawProposal === null) {
@@ -643,7 +647,7 @@ ${describe(ctx, self.id)}`;
     // Typed details often arrive over several turns. A photo is only checked against its own note.
     const said = image ? text : [...recentHistory.filter((m) => m.role === 'user').map((m) => m.text), text, ...fetched].join('\n');
     // Anything prepared after reading email waits for a tap: an email must never write by itself.
-    const resolvedItems = decide(result.data.items.map((x) => ({ ...resolve(x, ctx, self, said), ...(readMail ? { review: true } : {}) })), readMail || Boolean(image) || Boolean(outside));
+    const resolvedItems = decide(result.data.items.map((x) => ({ ...resolve(x, ctx, self, said), ...(readMail ? { review: true } : {}) })), readMail || backedUp || Boolean(image) || Boolean(outside));
     const followUps = (result.data.followUps ?? []).map((f) => f.trim()).filter(Boolean).slice(0, 3);
     const clash = resolvedItems.filter((x) => !x.draftRef && x.date
       && ['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up'].includes(x.kind)
@@ -653,6 +657,7 @@ ${describe(ctx, self.id)}`;
       [
         resolvedItems.some((x) => x.auto) ? 'Doing it now: a tick means saved.' : '',
         resolvedItems.some((x) => !x.auto) ? `Not saved yet: ${resolvedItems.filter((x) => !x.auto).length} to approve below.` : '',
+        backedUp ? 'The backup AI answered because the main one is busy, so check each card.' : '',
       ].filter(Boolean).join(' '),
       honestReply(result.data.reply, resolvedItems.length),
       clash.length ? 'There is already a diary entry on that date.' : '',
@@ -683,7 +688,7 @@ ${describe(ctx, self.id)}`;
 
     res.json({
       reply,
-      steps,
+      steps: [...new Set(steps)],
       followUps,
       ...(facts ? { facts } : {}),
       data: resolvedItems,

@@ -86,3 +86,20 @@ test('a change that would save nothing, or wipe contact details, waits for a per
   assert.notEqual(phone.auto, true);
   assert.match(phone.unsure!, /replaces/);
 });
+
+test('Gemini: the backup model answers when the main one is overloaded, and says so', async () => {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    asked.push(String(input));
+    return asked.length === 1 ? reply(503, {}) : proposal();
+  };
+  let backedUp = false;
+  try {
+    const value = await askGemini({ key: 'k', model: 'main', backup: 'spare', onBackup: () => { backedUp = true; }, system: 's', tools: [], contents: [], run: async () => ({ output: '', failed: false }) });
+    assert.deepEqual(value, { reply: 'ok' });
+  } finally { globalThis.fetch = real; }
+  assert.equal(backedUp, true);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1]!, /spare/);
+});

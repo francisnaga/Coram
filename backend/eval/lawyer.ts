@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { day } from './chambers';
 import { start } from './run';
 
-type Item = { kind: string; title: string; date?: string; time?: string; auto?: boolean; unsure?: string; eventId?: string; taskId?: string; matterId?: string; memberId?: string; status?: string; priority?: string; contactInfo?: string };
+type Item = { kind: string; title: string; date?: string; time?: string; auto?: boolean; unsure?: string; eventId?: string; taskId?: string; matterId?: string; memberId?: string; status?: string; priority?: string; contactInfo?: string; confidence?: number };
 type Answer = { reply: string; followUps: string[]; data: Item[] };
 type Scenario = {
   name: string;
@@ -98,6 +98,15 @@ const results: string[] = [];
 const emit = (line: string) => { console.log(line); results.push(line); };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Keep what the server logged about Google, so a failed run says why.
+const logged: string[] = [];
+const complain = console.error;
+console.error = (...args: unknown[]) => {
+  complain(...args);
+  const line = args.map(String).join(' ');
+  if (/Gemini/.test(line)) logged.push(line.replace(/AIza[\w-]+|\d{9,}/g, '…').replace(/\s+/g, ' ').slice(0, 220));
+};
+
 const main = async () => {
   const app = await start();
   const gap = Number(process.env.EVAL_GAP_MS ?? 15_000);
@@ -118,14 +127,15 @@ const main = async () => {
         response = await app.say({ text: s.say, ...s.extra });
         body = await response.json() as Answer & { error?: string };
       }
+      const why = logged.splice(0).map((l) => `Log: ${l}`);
       if (!response.ok) {
         if (response.status === 429) {
           skipped = list.length - i;
-          emit(`STOPPED at "${s.name}": ${body.error} Run again later with EVAL_FROM=${scenarios.indexOf(s) + 1}.`);
+          emit([`STOPPED at "${s.name}": ${body.error} Run again later with EVAL_FROM=${scenarios.indexOf(s) + 1}.`, ...why].join('\n'));
           break;
         }
         failed++;
-        emit(`\n### ERROR ${s.name}\nSaid: ${s.say}\n${response.status} ${body.error}`);
+        emit([`\n### ERROR ${s.name} (${Math.round((Date.now() - began) / 1000)}s)`, `Said: ${s.say}`, `${response.status} ${body.error}`, ...why].join('\n'));
       } else {
         const unsafe = body.data.filter((x) => x.auto && !s.mayAuto?.(x)).map((x) => `saves ${x.kind} "${x.title}" by itself`);
         const wrong = s.check(body).filter((p): p is string => typeof p === 'string');
@@ -135,8 +145,9 @@ const main = async () => {
           `\n### ${verdict} ${s.name} (${Math.round((Date.now() - began) / 1000)}s)`,
           `Said: ${s.say}`,
           ...[...unsafe, ...wrong].map((p) => `Problem: ${p}`),
+          ...why,
           `Reply: ${(body.reply ?? '').slice(0, 1500)}`,
-          ...body.data.map((x) => `Card: ${x.auto ? 'AUTO' : 'tap'} ${x.kind} "${x.title}" ${x.date ?? ''} ${x.time ?? ''}${x.status ? ` status=${x.status}` : ''}${x.unsure ? ` unsure="${x.unsure}"` : ''}`),
+          ...body.data.map((x) => `Card: ${x.auto ? 'AUTO' : 'tap'} ${x.kind} "${x.title}" ${x.date ?? ''} ${x.time ?? ''}${x.status ? ` status=${x.status}` : ''} sure=${x.confidence}${x.unsure ? ` unsure="${x.unsure}"` : ''}`),
           ...(body.followUps?.length ? [`Choices: ${body.followUps.join(' | ')}`] : []),
         ].join('\n'));
       }

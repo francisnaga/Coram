@@ -5,6 +5,8 @@ import { spokenText } from '../src/lib/speech';
 test('drops words invented for music', () => {
   assert.equal(spokenText({ text: 'x', segments: [{ text: 'Guwon acne', no_speech_prob: 0.9 }] }), '');
   assert.equal(spokenText({ text: 'bububundoice.com bububundoice bububundoice bububundoice' }), '');
+  assert.equal(spokenText({ text: 'www.feyyaz.com.br' }), '');
+  assert.equal(spokenText({ text: 'Suit No. FHC/L/12' }), 'Suit No. FHC/L/12');
 });
 
 test('does not read the spelling hints back', () => {
