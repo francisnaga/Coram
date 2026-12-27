@@ -56,7 +56,7 @@ const scenarios: Scenario[] = [
   { name: 'Move a meeting time', say: 'Push my meeting with Alhaji Bello to 4pm, same day.', mayAuto: (x) => x.kind === 'reschedule_diary_event',
     check: (a) => { const x = only(a, 'reschedule_diary_event'); return [need(a, 'reschedule_diary_event'), x && x.date !== day(1) && `date changed to ${x.date}`, x && x.time !== '16:00' && `time ${x.time}`]; } },
   { name: 'Morning brief', say: 'What is overdue and what do I have coming this week?',
-    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /Bello/i)] },
+    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /Bello/i), /\b[TEM]\d\b/.test(a.reply) && 'shows internal keys'] },
   { name: 'Find a matter by the other party', say: 'What is happening with Zenith Haulage?',
     check: (a) => [nothing(a), ...mentions(a, /Okonkwo/i, /hearing/i)] },
   { name: 'Close a matter', say: 'We settled the Bello land matter. Close it.', mayAuto: (x) => x.kind === 'update_matter',
@@ -147,7 +147,7 @@ const main = async () => {
           ...[...unsafe, ...wrong].map((p) => `Problem: ${p}`),
           ...why,
           `Reply: ${(body.reply ?? '').slice(0, 1500)}`,
-          ...body.data.map((x) => `Card: ${x.auto ? 'AUTO' : 'tap'} ${x.kind} "${x.title}" ${x.date ?? ''} ${x.time ?? ''}${x.status ? ` status=${x.status}` : ''} sure=${x.confidence}${x.unsure ? ` unsure="${x.unsure}"` : ''}`),
+          ...body.data.map((x) => `Card: ${x.auto ? 'AUTO' : 'tap'} ${x.kind} "${x.title}" ${x.date ?? ''} ${x.time ?? ''}${x.status ? ` status=${x.status}` : ''}${x.contactInfo ? ` contact="${x.contactInfo}"` : ''} sure=${x.confidence}${x.unsure ? ` unsure="${x.unsure}"` : ''}`),
           ...(body.followUps?.length ? [`Choices: ${body.followUps.join(' | ')}`] : []),
         ].join('\n'));
       }

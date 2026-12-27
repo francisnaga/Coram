@@ -49,15 +49,23 @@ export const callGemini = async (key: string, model: string, body: object, timeo
  * Returns what the model passed to `propose`, or its plain words. Returns null when
  * Google rejects the request itself, so the caller can fall back to a simpler one.
  */
+/** When the main model last failed, so the next messages do not each wait for it again. */
+const resting = new Map<string, number>();
+
 export const askGemini = async (ask: Ask): Promise<unknown> => {
   const { backup, onBackup, model, contents } = ask;
   const end = Date.now() + 55_000;
   if (!backup || backup === model) return converse(ask, model, contents, end, true);
+  if ((resting.get(model) ?? 0) > Date.now()) {
+    onBackup?.();
+    return converse(ask, backup, [...contents], end, true);
+  }
   try {
     // No second try here: a failed request still counts against the daily allowance.
     return await converse(ask, model, [...contents], Date.now() + 30_000, false);
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
+    resting.set(model, Date.now() + 5 * 60_000);
     onBackup?.();
     // A fresh conversation: thought signatures from one model mean nothing to another.
     return converse(ask, backup, [...contents], end, true);
