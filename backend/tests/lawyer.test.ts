@@ -140,3 +140,9 @@ test('Gemini: after the main model fails, the next message goes straight to the 
   assert.equal(asked.length, 3);
   assert.match(asked[2]!, /spare/);
 });
+
+test('a new phone number is warned about for the right reason', async () => {
+  const card = await cardFor("Mrs Okonkwo's new number is 0805 111 2222", { kind: 'update_client', clientRef: 'C1', matter: 'Mrs Ifeoma Okonkwo', contactInfo: '0805 111 2222' });
+  assert.notEqual(card.auto, true);
+  assert.match(card.unsure!, /replaces/);
+});
