@@ -23,6 +23,7 @@ export const start = async () => {
       headers: { ...headers(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ today: `${day(0)}T${time} (${weekday})`, ...body }),
     }),
+    patch: (path: string, body: Record<string, unknown>) => fetch(base.replace('/api/capture', path), { method: 'PATCH', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     hear: (audio: Buffer, type: string) => fetch(`${base}/transcribe`, { method: 'POST', headers: { ...headers(), 'Content-Type': type }, body: new Uint8Array(audio) }),
     stop: () => { api.close(); chambers.server.close(); },
   };

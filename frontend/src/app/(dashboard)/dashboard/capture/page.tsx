@@ -35,6 +35,8 @@ type Item = {
   source: string;
   priority: MatterPriority;
   memberId: string;
+  /** The diary entry is being given to someone else. */
+  handover?: boolean;
   matterId: string;
   clientId?: string;
   taskId?: string;
@@ -304,13 +306,13 @@ export default function ClerkPage() {
         before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title };
       } else if (x.updates) {
         const event = await diaryApi.get(x.updates);
-        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title };
+        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title, assignee: event.assigned_to_membership_id };
       } else if (x.kind === 'update_task' && x.taskId) {
         const task = (await api.get<{ data: { status: string; priority: string; due_at: string | null; title: string } }>(`/tasks/${x.taskId}`)).data.data;
         before = { status: task.status, priority: task.priority, dueAt: task.due_at, title: task.title, assignee: (task as { assigned_to_membership_id?: string }).assigned_to_membership_id };
       } else if (x.kind === 'reschedule_diary_event') {
-        const event = (await api.get<{ data: { starts_at: string; all_day: boolean; location: string | null; title: string } }>(`/diary/${x.eventId}`)).data.data;
-        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title };
+        const event = (await api.get<{ data: { starts_at: string; all_day: boolean; location: string | null; title: string; assigned_to_membership_id: string | null } }>(`/diary/${x.eventId}`)).data.data;
+        before = { startsAt: event.starts_at, allDay: event.all_day ? 'yes' : '', location: event.location, title: event.title, assignee: event.assigned_to_membership_id };
       } else if (x.kind === 'update_matter') {
         const matter = await mattersApi.get(x.matterId);
         before = { status: matter.status, priority: matter.priority, title: matter.title };
@@ -318,11 +320,13 @@ export default function ClerkPage() {
         const client = (await clientsApi.list({ search: title })).data.find((c) => c.id === x.clientId);
         if (client) before = { contact: client.contact_info, name: client.name };
       }
+      // Sent only when the entry really changes hands.
+      const handTo = x.memberId && x.memberId !== before?.assignee ? x.memberId : undefined;
       if (x.updates) {
         if (x.kind === 'task') {
           await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined, status: x.status === 'completed' ? 'completed' : undefined });
         } else {
-          await diaryApi.update(x.updates, { title, startsAt: when, allDay: !x.time, location: x.location || undefined });
+          await diaryApi.update(x.updates, { title, startsAt: when, allDay: !x.time, location: x.location || undefined, assignedToMembershipId: handTo, confirmed: x.confirmed });
         }
         savedId = x.updates;
       } else if (x.kind === 'task') {
@@ -349,9 +353,9 @@ export default function ClerkPage() {
       } else if (x.kind === 'cancel_diary_event') {
         await diaryApi.update(x.eventId!, { status: 'cancelled' });
       } else if (x.kind === 'reschedule_diary_event') {
-        await diaryApi.update(x.eventId!, { title: rename, startsAt: when!, allDay: !x.time, location: x.location || undefined });
+        await diaryApi.update(x.eventId!, { title: rename, startsAt: when!, allDay: !x.time, location: x.location || undefined, assignedToMembershipId: handTo, confirmed: x.confirmed });
       } else if (x.kind === 'adjourn_diary_event') {
-        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: (x.source.trim().length > 2 ? x.source : 'Adjourned').slice(0, 1500) });
+        await diaryApi.adjourn(x.eventId!, { startsAt: when!, allDay: !x.time, outcome: (x.source.trim().length > 2 ? x.source : 'Adjourned').slice(0, 1500), assignedToMembershipId: x.memberId || undefined, confirmed: x.confirmed });
       } else if (x.kind === 'complete_diary_event') {
         await diaryApi.update(x.eventId!, { status: 'completed' });
       } else if (x.kind === 'verify_diary_event') {
@@ -420,11 +424,11 @@ export default function ClerkPage() {
       if (x.updates && x.kind === 'task') {
         await tasksApi.update(x.savedId, { title: was.title!, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null });
       } else if (x.updates) {
-        await diaryApi.update(x.savedId, { title: was.title!, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '' });
+        await diaryApi.update(x.savedId, { title: was.title!, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '', assignedToMembershipId: x.memberId && x.memberId !== was.assignee ? was.assignee ?? undefined : undefined, confirmed: true });
       } else if (x.kind === 'cancel_diary_event' || x.kind === 'complete_diary_event') {
         await diaryApi.update(x.savedId, { status: 'scheduled' });
       } else if (x.kind === 'reschedule_diary_event') {
-        await diaryApi.update(x.savedId, { title: was.title ?? undefined, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '' });
+        await diaryApi.update(x.savedId, { title: was.title ?? undefined, startsAt: was.startsAt!, allDay: was.allDay === 'yes', location: was.location ?? '', assignedToMembershipId: x.memberId && x.memberId !== was.assignee ? was.assignee ?? undefined : undefined, confirmed: true });
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.savedId, { title: was.title!, status: was.status as TaskStatus, priority: was.priority as MatterPriority, dueAt: was.dueAt ?? null, assignedToMembershipId: was.assignee ?? undefined });
       } else if (x.kind === 'update_matter') {
@@ -503,7 +507,7 @@ export default function ClerkPage() {
           const next = {
             ...x, kind: match.kind, matterId: match.matterId,
             date: x.date || match.date, time: x.time || match.time, location: x.location || match.location,
-            memberId: match.kind === 'task' ? x.memberId || match.memberId : match.memberId,
+            memberId: x.memberId || match.memberId,
           };
           const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority', 'status'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
           if (!changed) continue;
@@ -698,9 +702,9 @@ export default function ClerkPage() {
                         {isEntry(x.kind) && (
                           <Input className="sm:col-span-2" aria-label="Location" placeholder="Location" value={x.location ?? ''} onChange={(e) => edit(x.id, { location: e.target.value })} />
                         )}
-                        {((!x.updates && !x.was) || x.kind === 'task') && (
+                        {((!x.updates && !x.was) || x.kind === 'task' || x.kind === 'reschedule_diary_event' || x.kind === 'adjourn_diary_event') && (
                           <Select aria-label="Assigned to" value={x.memberId} onChange={(e) => edit(x.id, { memberId: e.target.value })}>
-                            <option value="">Me</option>
+                            {!x.was && <option value="">Me</option>}
                             {active.map((m) => <option key={m.membership_id} value={m.membership_id}>{m.display_name || m.email}</option>)}
                           </Select>
                         )}
@@ -739,7 +743,7 @@ export default function ClerkPage() {
                       {[
                         x.date ? `${formatDate(`${x.date}T12:00:00Z`, 'UTC')}${x.time ? ` at ${x.time}` : ''}` : null,
                         x.location,
-                        x.memberId && !NO_DATE.includes(x.kind) ? name(x.memberId) : null,
+                        x.memberId && !NO_DATE.includes(x.kind) ? (x.handover ? `Hand to ${name(x.memberId)}` : name(x.memberId)) : null,
                         x.kind === 'update_task' && x.detail ? `Rename to “${x.detail}”` : x.detail,
                         x.kind === 'invite_member' || x.kind === 'update_client' ? x.contactInfo : null,
                         matters.find((m) => m.value === x.matterId)?.label,

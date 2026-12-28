@@ -4,9 +4,9 @@
   "description": "",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "nodemon --exec ts-node --transpile-only src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "dev": "node init && nodemon --exec ts-node --transpile-only src/index.ts",
+    "build": "node init && tsc",
+    "start": "node init && node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "node --test -r ts-node/register tests/*.test.ts",
     "eval": "node -r ts-node/register eval/lawyer.ts"

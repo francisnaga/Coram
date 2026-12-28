@@ -30,6 +30,18 @@ export const checkDiaryEntry = async (db: Db, firmId: string, body: {
   if (clash) throw new ConfirmError(`Clash: the same person already has “${clash.title}” at that time.`);
 };
 
+/** Handing a court date to someone who is already in court at that hour needs a second look. */
+export const checkHandover = async (db: Db, firmId: string, eventId: string, assignee: string, movedTo?: string) => {
+  const { data: entry } = await db.from('diary_events').select('event_type, starts_at, all_day, assigned_to_membership_id')
+    .eq('firm_id', firmId).eq('id', eventId).maybeSingle();
+  const e = entry as { event_type: string; starts_at: string; all_day: boolean; assigned_to_membership_id: string } | null;
+  if (!e || e.all_day || e.assigned_to_membership_id === assignee || !COURT.includes(e.event_type)) return;
+  const { data } = await db.from('diary_events').select('id, title, event_type').eq('firm_id', firmId).eq('status', 'scheduled')
+    .eq('assigned_to_membership_id', assignee).eq('starts_at', new Date(movedTo ?? e.starts_at).toISOString()).limit(5);
+  const clash = (Array.isArray(data) ? data as Existing[] : []).find((other) => other.id !== eventId && COURT.includes(other.event_type));
+  if (clash) throw new ConfirmError(`Clash: that person already has “${clash.title}” at that time.`);
+};
+
 export const checkClientName = async (db: Db, firmId: string, name: string) => {
   const { data } = await db.from('clients').select('name').eq('firm_id', firmId)
     .ilike('name', name.trim().replace(/[\\%_]/g, '\\$&')).limit(5);

@@ -70,6 +70,9 @@ const matches = (row: Row, key: string, rule: string) => {
   return true;
 };
 
+/** Which write functions were called, for the tests. */
+export const writes: string[] = [];
+
 export const startChambers = async (): Promise<{ url: string; server: Server }> => {
   const tables = data() as unknown as Record<string, Row[]>;
   const server = createServer((req, res) => {
@@ -81,6 +84,7 @@ export const startChambers = async (): Promise<{ url: string; server: Server }> 
     if (url.pathname === '/auth/v1/user') return send({ id: id(900), aud: 'authenticated' });
     if (url.pathname === '/rest/v1/firm_memberships') return send([{ id: ADA, firm_id: FIRM, role: 'principal' }]);
     if (url.pathname === '/rest/v1/rpc/list_firm_members') return send(tables.members);
+    if (/\/rpc\/(update|assign)_diary_event$/.test(url.pathname)) { writes.push(url.pathname.split('/').pop()!); return send(id(301)); }
     const rows = tables[url.pathname.replace('/rest/v1/', '')];
     if (!rows) return send({ message: 'not here' }, 404);
     const filters = [...url.searchParams].filter(([k]) => !['select', 'order', 'limit', 'offset', 'firm_id'].includes(k));
