@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { aboutSomeoneElse, asksTheUser } from '../src/lib/guards';
 import { matchMatters } from '../src/lib/lookup';
 import { askGemini, callGemini } from '../src/lib/gemini';
-import { BOLA, day } from '../eval/chambers';
+import { ADA, BOLA, day, writes } from '../eval/chambers';
 import { alsoFits, saidWhen, tidyReply } from '../src/lib/guards';
 import { start } from '../eval/run';
 
@@ -50,7 +50,7 @@ test('Gemini: a used-up daily quota is said plainly and not retried', async () =
   } finally { globalThis.fetch = real; }
 });
 
-type Card = { kind: string; date?: string; time?: string; memberId: string; auto?: boolean; unsure?: string };
+type Card = { kind: string; date?: string; time?: string; memberId: string; handover?: boolean; auto?: boolean; unsure?: string };
 
 /** The real route, on the made-up chambers, with Gemini answering as scripted. */
 const cardFor = async (text: string, item: Record<string, unknown>): Promise<Card> => {
@@ -70,14 +70,33 @@ const cardFor = async (text: string, item: Record<string, unknown>): Promise<Car
   }
 };
 
-test('a hearing moved to a new day keeps its time, and is never said to change hands', async () => {
+test('a hearing moved to a new day keeps its time, and changes hands only when asked', async () => {
   const moved = await cardFor('Move the Okonkwo hearing', { kind: 'reschedule_diary_event', eventRef: 'E1', date: day(10) });
   assert.equal(moved.time, '09:00');
   assert.equal(moved.auto, true);
   const handed = await cardFor('Give the Okonkwo hearing to Ada', { kind: 'reschedule_diary_event', eventRef: 'E1', assignee: 'Ada', assigneeRef: 'P1' });
-  assert.equal(handed.memberId, BOLA);
-  assert.notEqual(handed.auto, true);
-  assert.match(handed.unsure!, /cannot change who handles/);
+  assert.equal(handed.memberId, ADA);
+  assert.equal(handed.handover, true);
+  assert.equal(handed.time, '09:00');
+  assert.equal(handed.auto, true);
+  const unasked = await cardFor('Move the Okonkwo hearing with Ada', { kind: 'reschedule_diary_event', eventRef: 'E1', date: day(10), assignee: 'Ada', assigneeRef: 'P1' });
+  assert.notEqual(unasked.auto, true);
+  assert.match(unasked.unsure!, /also hands it to Ada/);
+  const outsider = await cardFor('Give the tenancy mention to Bola', { kind: 'reschedule_diary_event', eventRef: 'E2', assignee: 'Bola', assigneeRef: 'P2' });
+  assert.equal(outsider.memberId, ADA);
+  assert.match(outsider.unsure!, /no access/);
+});
+
+test('handing an entry over writes only the handover, and a date change writes both', async () => {
+  const app = await start();
+  try {
+    writes.length = 0;
+    assert.equal((await app.patch('/api/diary/00000000-0000-4000-8000-000000000301', { assignedToMembershipId: ADA })).status, 200);
+    assert.deepEqual(writes, ['assign_diary_event']);
+    writes.length = 0;
+    await app.patch('/api/diary/00000000-0000-4000-8000-000000000301', { startsAt: new Date().toISOString(), assignedToMembershipId: ADA });
+    assert.deepEqual(writes, ['update_diary_event', 'assign_diary_event']);
+  } finally { app.stop(); }
 });
 
 test('a change that would save nothing, or wipe contact details, waits for a person', async () => {

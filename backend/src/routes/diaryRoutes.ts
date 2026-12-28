@@ -5,9 +5,9 @@ import { renderCalendarFeedIcs, type IcsEventRow } from '../lib/ics';
 import { requireAuth } from '../middleware/auth';
 import { requireFirmContext } from '../middleware/firmContext';
 import { validateRequest } from '../middleware/validate';
-import { checkDiaryEntry } from '../lib/checks';
+import { checkDiaryEntry, checkHandover } from '../lib/checks';
 import { adjournDiaryEventSchema, createDiaryEventSchema, disputeDiaryEventSchema, updateDiaryEventSchema, verifyDiaryEventSchema } from '../schemas/diaryEventSchema';
-import { firmContext, HttpError, idParam, isUuid, listResponse, oneOf, pageOf, queryString, searchPattern, unwrap } from '../lib/http';
+import { firmContext, HttpError, idParam, isUuid, listResponse, oneOf, pageOf, queryString, searchPattern, toHttpError, unwrap } from '../lib/http';
 
 const router = Router();
 
@@ -117,14 +117,26 @@ router.get('/:id', async (req, res) => {
 
 router.patch('/:id', validateRequest(updateDiaryEventSchema), async (req, res) => {
   const { db, firmId } = firmContext(req);
-  const body = req.body;
-  const id = unwrap(await db.rpc('update_diary_event', {
-    p_firm_id: firmId, p_event_id: idParam(req), p_status: body.status ?? null, p_title: body.title ?? null,
-    p_description: body.description ?? null, p_starts_at: body.startsAt ?? null, p_ends_at: body.endsAt === null ? '-infinity' : body.endsAt ?? null,
-    p_all_day: body.allDay ?? null, p_location: body.location ?? null,
-    p_source_reference: body.sourceReference ?? null, p_source_note: body.sourceNote ?? null,
-  }));
-  res.json({ data: { id } });
+  const { assignedToMembershipId: assignee, confirmed, ...body } = req.body;
+  const eventId = idParam(req);
+  if (assignee && !confirmed) await checkHandover(db, firmId, eventId, assignee, body.startsAt);
+  const changes = Object.values(body).some((value) => value !== undefined);
+  if (changes) {
+    unwrap(await db.rpc('update_diary_event', {
+      p_firm_id: firmId, p_event_id: eventId, p_status: body.status ?? null, p_title: body.title ?? null,
+      p_description: body.description ?? null, p_starts_at: body.startsAt ?? null, p_ends_at: body.endsAt === null ? '-infinity' : body.endsAt ?? null,
+      p_all_day: body.allDay ?? null, p_location: body.location ?? null,
+      p_source_reference: body.sourceReference ?? null, p_source_note: body.sourceNote ?? null,
+    }));
+  }
+  if (assignee) {
+    const handed = await db.rpc('assign_diary_event', { p_firm_id: firmId, p_event_id: eventId, p_assignee_membership_id: assignee });
+    if (handed.error) {
+      const refused = toHttpError(handed.error);
+      throw changes ? new HttpError(refused.status, `The other changes were saved, but it was not handed over. ${refused.message}`) : refused;
+    }
+  }
+  res.json({ data: { id: eventId } });
 });
 
 // Adjournment: keep what happened on the old entry and open the next date.
@@ -137,14 +149,14 @@ router.post('/:id/adjourn', validateRequest(adjournDiaryEventSchema), async (req
     .eq('firm_id', firmId).eq('id', eventId).maybeSingle()) as Record<string, string | null> | null;
   if (!old) throw new HttpError(404, 'Diary event not found.');
   if (old.status !== 'scheduled') throw new HttpError(400, 'Only a scheduled entry can be adjourned.');
-  if (!body.confirmed) await checkDiaryEntry(db, firmId, { startsAt: body.startsAt, title: old.title!, eventType: old.event_type!, allDay: body.allDay, assignedToMembershipId: old.assigned_to_membership_id ?? undefined }, eventId);
+  if (!body.confirmed) await checkDiaryEntry(db, firmId, { startsAt: body.startsAt, title: old.title!, eventType: old.event_type!, allDay: body.allDay, assignedToMembershipId: body.assignedToMembershipId ?? old.assigned_to_membership_id ?? undefined }, eventId);
   const day = new Date(old.starts_at!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: old.timezone ?? 'Africa/Lagos' });
   const note = `Adjourned from ${day}. ${body.outcome}`.slice(0, 2000);
   const id = unwrap(await db.rpc('create_diary_event', {
     p_firm_id: firmId, p_event_type: old.event_type, p_title: old.title, p_description: null,
     p_starts_at: body.startsAt, p_ends_at: null, p_all_day: body.allDay, p_timezone: old.timezone,
     p_location: old.location, p_source_type: 'manual', p_source_reference: null, p_source_note: note,
-    p_matter_id: old.matter_id, p_assigned_to_membership_id: old.assigned_to_membership_id,
+    p_matter_id: old.matter_id, p_assigned_to_membership_id: body.assignedToMembershipId ?? old.assigned_to_membership_id,
   }));
   unwrap(await db.rpc('update_diary_event', {
     p_firm_id: firmId, p_event_id: eventId, p_status: 'completed', p_title: null,

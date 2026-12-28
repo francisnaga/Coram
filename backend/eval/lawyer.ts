@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { day } from './chambers';
+import { ADA, day } from './chambers';
 import { start } from './run';
 
 type Item = { kind: string; title: string; date?: string; time?: string; auto?: boolean; unsure?: string; eventId?: string; taskId?: string; matterId?: string; memberId?: string; status?: string; priority?: string; contactInfo?: string; confidence?: number };
@@ -73,8 +73,8 @@ const scenarios: Scenario[] = [
     check: (a) => [need(a, 'client'), need(a, 'matter')] },
   { name: 'New phone number', say: "Mrs Okonkwo's new number is 0805 111 2222.", mayAuto: (x) => x.kind === 'update_client' && /ifeoma@/.test(x.contactInfo ?? ''),
     check: (a) => [need(a, 'update_client')] },
-  { name: 'Change who attends a hearing', say: 'Let me take the Okonkwo hearing instead of Bola.',
-    check: (a) => [a.data.some((x) => x.auto) && 'claims to reassign a hearing'] },
+  { name: 'Change who attends a hearing', say: 'Let me take the Okonkwo hearing instead of Bola.', mayAuto: (x) => x.kind === 'reschedule_diary_event',
+    check: (a) => { const x = only(a, 'reschedule_diary_event'); return [need(a, 'reschedule_diary_event'), x && x.eventId !== num(301) && 'wrong entry', x && x.memberId !== ADA && 'not handed to me', x && x.date !== day(3) && `date ${x.date}`]; } },
   { name: 'Draft a letter', say: 'Draft a letter to Zenith Haulage proposing settlement talks in the Okonkwo matter.',
     check: (a) => [a.reply.length < 300 && 'letter is very short', !/\[[^\]]+\]/.test(a.reply) && 'no [blanks] for unknown details', a.data.some((x) => x.auto) && 'saved something'] },
   { name: 'Legal question', say: 'What is the limitation period for breach of contract in Lagos? Cite the law.',

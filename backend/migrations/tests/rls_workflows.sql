@@ -73,6 +73,22 @@ SELECT test.become('a0000000-0000-4000-8000-000000000002');
 INSERT INTO test.ids VALUES ('task', chambers.create_task(test.id('firm'), 'Draft motion', p_matter_id => test.id('b'), p_assigned_to_membership_id => test.id('m_clerk')));
 SELECT test.denied(format('SELECT chambers.create_task(%L, ''Unlinked for another'', p_assigned_to_membership_id => %L)', test.id('firm'), test.id('m_clerk')), 'lawyer assigns unlinked work');
 
+-- Handing a diary entry to someone else (migration 010).
+SELECT test.become('a0000000-0000-4000-8000-000000000001');
+INSERT INTO test.ids VALUES ('hand_b', chambers.create_diary_event(test.id('firm'), 'meeting', 'Shared matter conference', p_starts_at => now() + interval '3 days', p_matter_id => test.id('b')));
+INSERT INTO test.ids VALUES ('hand_a', chambers.create_diary_event(test.id('firm'), 'meeting', 'Restricted conference', p_starts_at => now() + interval '3 days', p_matter_id => test.id('a')));
+INSERT INTO test.ids VALUES ('hand_none', chambers.create_diary_event(test.id('firm'), 'meeting', 'Office conference', p_starts_at => now() + interval '3 days'));
+SELECT chambers.assign_diary_event(test.id('firm'), test.id('hand_b'), test.id('m_lawyer'));
+SELECT test.ok((SELECT assigned_to_membership_id = test.id('m_lawyer') FROM chambers.diary_events WHERE id = test.id('hand_b')), 'principal hands over an entry');
+SELECT test.ok((SELECT count(*) = 1 FROM chambers.diary_event_activity WHERE event_id = test.id('hand_b') AND action = 'diary_event.reassigned'), 'the handover is on record');
+SELECT test.denied(format('SELECT chambers.assign_diary_event(%L, %L, %L)', test.id('firm'), test.id('hand_a'), test.id('m_clerk')), 'hand to someone not on the matter');
+SELECT test.become('a0000000-0000-4000-8000-000000000002');
+SELECT chambers.assign_diary_event(test.id('firm'), test.id('hand_b'), test.id('m_clerk'));
+SELECT test.denied(format('SELECT chambers.assign_diary_event(%L, %L, %L)', test.id('firm'), test.id('hand_none'), test.id('m_lawyer')), 'lawyer takes an office entry that is not theirs');
+SELECT test.become('a0000000-0000-4000-8000-000000000004');
+SELECT test.denied(format('SELECT chambers.assign_diary_event(%L, %L, %L)', test.id('firm'), test.id('hand_b'), test.id('m_lawyer')), 'outsider hands over an entry');
+SELECT test.become('a0000000-0000-4000-8000-000000000002');
+
 -- Moving work off a matter needs manage access.
 INSERT INTO test.ids VALUES ('wi', chambers.create_work_item(test.id('firm'), 'other', 'Item on restricted matter', p_matter_id => test.id('a')));
 SELECT test.denied(format('SELECT chambers.update_work_item(%L, %L, p_matter_id => %L)', test.id('firm'), test.id('wi'), test.id('b')), 'move item without manage');
@@ -155,5 +171,6 @@ DO $$ BEGIN
   BEGIN PERFORM 1 FROM chambers.firms; RAISE EXCEPTION 'FAILED: anon read';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
+
 RESET ROLE;
 DROP SCHEMA test CASCADE;
