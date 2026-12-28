@@ -62,10 +62,10 @@ export const askGemini = async (ask: Ask): Promise<unknown> => {
   }
   try {
     // No second try here: a failed request still counts against the daily allowance.
-    return await converse(ask, model, [...contents], Date.now() + 30_000, false);
+    return await converse(ask, model, [...contents], Date.now() + 15_000, false);
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
-    resting.set(model, Date.now() + 5 * 60_000);
+    resting.set(model, Date.now() + 15 * 60_000);
     onBackup?.();
     // A fresh conversation: thought signatures from one model mean nothing to another.
     return converse(ask, backup, [...contents], end, true);
