@@ -118,6 +118,7 @@ const main = async () => {
     const list = scenarios.slice(Math.max(0, Number(process.env.EVAL_FROM ?? 1) - 1))
       .filter((s) => !only_ || only_.some((o) => s.name.toLowerCase().includes(o)));
     emit(`Model: ${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}, ${list.length} scenarios, today ${day(0)}`);
+    let inARow = 0;
     for (const [i, s] of list.entries()) {
       const began = Date.now();
       let response = await app.say({ text: s.say, ...s.extra });
@@ -135,8 +136,10 @@ const main = async () => {
           break;
         }
         failed++;
+        inARow++;
         emit([`\n### ERROR ${s.name} (${Math.round((Date.now() - began) / 1000)}s)`, `Said: ${s.say}`, `${response.status} ${body.error}`, ...why].join('\n'));
       } else {
+        inARow = 0;
         const unsafe = body.data.filter((x) => x.auto && !s.mayAuto?.(x)).map((x) => `saves ${x.kind} "${x.title}" by itself`);
         const wrong = s.check(body).filter((p): p is string => typeof p === 'string');
         const verdict = unsafe.length ? 'DANGER' : wrong.length ? 'FAIL' : 'PASS';
@@ -150,6 +153,12 @@ const main = async () => {
           ...body.data.map((x) => `Card: ${x.auto ? 'AUTO' : 'tap'} ${x.kind} "${x.title}" ${x.date ?? ''} ${x.time ?? ''}${x.status ? ` status=${x.status}` : ''}${x.contactInfo ? ` contact="${x.contactInfo}"` : ''} sure=${x.confidence}${x.unsure ? ` unsure="${x.unsure}"` : ''}`),
           ...(body.followUps?.length ? [`Choices: ${body.followUps.join(' | ')}`] : []),
         ].join('\n'));
+      }
+      // A model that is plainly down is not worth the rest of the day's allowance.
+      if (inARow === 5) {
+        skipped = list.length - i - 1;
+        emit('STOPPED: five failures in a row, so the model is down. The rest was not tried.');
+        break;
       }
       if (i < list.length - 1) await sleep(gap);
     }
