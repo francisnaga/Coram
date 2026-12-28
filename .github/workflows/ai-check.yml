@@ -38,7 +38,5 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.EVAL_GEMINI_API_KEY }}
           TRANSCRIBE_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          # This branch measures the main model on its own.
-          GEMINI_FALLBACK_MODEL: none
           EVAL_FROM: ${{ inputs.from || '1' }}
-        run: node -r ts-node/register eval/why.ts
+        run: npm run eval
