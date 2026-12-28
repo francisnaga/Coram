@@ -637,7 +637,7 @@ ${describe(ctx, self.id)}`;
           ] },
         ],
         run: runTool,
-        backup: process.env.GEMINI_FALLBACK_MODEL === 'none' ? undefined : process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite',
+        backup: process.env.GEMINI_FALLBACK_MODEL === 'none' ? undefined : process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite,gemini-3.6-flash',
         onBackup: () => { backedUp = true; },
       });
       // Google refused the tools. Answer without look-ups rather than not at all.

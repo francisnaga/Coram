@@ -162,3 +162,14 @@ test('words about someone else do not file under whichever matter was picked', (
   assert.equal(aboutSomeoneElse('File the reply', 'M-1 Okafor', []), false);
   assert.equal(aboutSomeoneElse('Ask Bola to draft it', 'M-1 Okafor', ['Bola Adeyemi']), false);
 });
+
+test('Gemini: a third model is tried when the first two are overloaded', async () => {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input) => { asked.push(String(input)); return String(input).includes('third') ? proposal() : reply(503, {}); };
+  try {
+    const value = await askGemini({ key: 'k', model: 'first', backup: 'second, third', system: 's', tools: [], contents: [], run: async () => ({ output: '', failed: false }) });
+    assert.deepEqual(value, { reply: 'ok' });
+  } finally { globalThis.fetch = real; }
+  assert.match(asked[asked.length - 1]!, /third/);
+});
