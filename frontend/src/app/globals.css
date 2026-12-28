@@ -31,21 +31,21 @@
   --font-serif: var(--font-sans);
 }
 
-/* Coram: alabaster. */
+/* Coram: cobalt blue. */
 :root {
   color-scheme: light;
-  --background: #faf9f5;
+  --background: #f7f9ff;
   --card: #ffffff;
-  --foreground: #141413;
-  --muted: #f1efe8;
-  --muted-foreground: #66635a;
-  --primary: #1d4ed8;
+  --foreground: #101d38;
+  --muted: #eaf0fc;
+  --muted-foreground: #52617c;
+  --primary: #0047ab;
   --primary-foreground: #ffffff;
-  --brass: #1d4ed8;
-  --ribbon: #1d4ed8;
-  --border: #e4e0d5;
-  --input: #d7d2c5;
-  --ring: #1d4ed8;
+  --brass: var(--primary);
+  --ribbon: var(--primary);
+  --border: #dbe3f2;
+  --input: #c4d0e6;
+  --ring: var(--primary);
   --destructive: #a62b21;
   --warning: #8a4b08;
   --success: #1e6a47;
@@ -71,7 +71,7 @@
   }
 }
 
-.shimmer { color: transparent; background: linear-gradient(90deg, #8a8780 35%, currentcolor 50%, #8a8780 65%); background: linear-gradient(90deg, #77746d 35%, #3b82f6 50%, #77746d 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
+.shimmer { color: transparent; background: linear-gradient(90deg, #52617c 35%, #0047ab 50%, #52617c 65%); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: inherit; background: none; } }
 

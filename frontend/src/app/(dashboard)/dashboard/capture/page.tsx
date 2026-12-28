@@ -22,7 +22,7 @@ import { getErrorMessage, needsConfirmation } from '@/lib/errors';
 import { useKeyboardInset } from '@/lib/keyboard';
 import { formatDate, fromLocalInput, priorityLabels, priorityTone, toLocalInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
+import { roleLabels, useMatterOptions, useMembers, useRefresh, useWorkspace } from '@/lib/workspace';
 import type { DiaryEventType, MatterPriority, MatterStatus, TaskStatus } from '@/types/api';
 
 type ActionKind = DiaryEventType | 'task' | 'client' | 'matter' | 'update_task' | 'cancel_diary_event' | 'reschedule_diary_event' | 'adjourn_diary_event' | 'complete_diary_event' | 'verify_diary_event' | 'update_matter' | 'add_party' | 'update_client' | 'archive_client' | 'invite_member';
@@ -320,7 +320,7 @@ export default function ClerkPage() {
       }
       if (x.updates) {
         if (x.kind === 'task') {
-          await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined });
+          await tasksApi.update(x.updates, { title, priority: x.priority, dueAt: when, assignedToMembershipId: x.memberId || undefined, status: x.status === 'completed' ? 'completed' : undefined });
         } else {
           await diaryApi.update(x.updates, { title, startsAt: when, allDay: !x.time, location: x.location || undefined });
         }
@@ -335,6 +335,8 @@ export default function ClerkPage() {
           description: x.source.slice(0, 5000),
         });
         savedId = res.data.data.id;
+        // "I have served it": record the task and tick it off in one go.
+        if (x.status === 'completed') await tasksApi.update(savedId, { status: 'completed' });
       } else if (x.kind === 'update_task') {
         await tasksApi.update(x.taskId!, {
           title: x.detail?.trim().slice(0, 180) || undefined,
@@ -368,7 +370,9 @@ export default function ClerkPage() {
         if (!x.clientId) throw new Error('Name the client first.');
         await clientsApi.update(x.clientId, { archived: true });
       } else if (x.kind === 'invite_member') {
-        const res = await membersApi.invite({ email: x.contactInfo ?? '', role: x.detail?.trim().toLowerCase() || 'lawyer' });
+        const role = x.detail?.trim().toLowerCase() ?? '';
+        if (!Object.hasOwn(roleLabels, role)) throw new Error('Select Change and choose a supported staff role before approving.');
+        const res = await membersApi.invite({ email: x.contactInfo ?? '', role });
         savedId = res.data.data.id;
       } else if (x.kind === 'client') {
         const res = await clientsApi.create({ name: title, contact_info: x.contactInfo || undefined, confirmed: x.confirmed });
@@ -501,7 +505,7 @@ export default function ClerkPage() {
             date: x.date || match.date, time: x.time || match.time, location: x.location || match.location,
             memberId: match.kind === 'task' ? x.memberId || match.memberId : match.memberId,
           };
-          const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
+          const changed = (['title', 'date', 'time', 'location', 'memberId', 'priority', 'status'] as const).some((k) => (next[k] ?? '') !== (match![k] ?? ''));
           if (!changed) continue;
           const id = crypto.randomUUID();
           byId.set(id, { ...next, id, updates: match.savedId, replaces: match.id });
@@ -528,7 +532,14 @@ export default function ClerkPage() {
       // What the assistant is sure of is saved now, in order, so a new client exists before its matter.
       for (const x of found.filter((y) => y.auto)) await save(x);
     } catch (error) {
-      setProblem({ message: getErrorMessage(error), retry: () => void read(note, image, previewUrl, true) });
+      const message = getErrorMessage(error);
+      setProblem({
+        message: message === 'AI capture is not set up yet.'
+          ? 'Clerk needs an AI provider. Ask your backend developer to configure Gemini or Anthropic on the server, then try again.'
+          : message,
+        retry: () => void read(note, image, previewUrl, true),
+      });
+      scrollEnd();
     } finally {
       setWorking('');
     }
@@ -658,7 +669,7 @@ export default function ClerkPage() {
           {waiting.map((x) => {
             const isExpanded = editing === x.id || Boolean(x.unsure);
             return (
-              <article key={x.id} className="space-y-3 rounded-lg border border-border border-l-[3px] border-l-primary bg-card p-4 shadow-sm">
+              <article key={x.id} className="space-y-3 rounded-lg border border-border bg-card p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge>Review</Badge>
                   {x.review && <Badge tone="warning">From email</Badge>}
@@ -707,7 +718,14 @@ export default function ClerkPage() {
                         {toOptions(taskStatuses).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </Select>
                     )}
-                    {(x.kind === 'add_party' || x.kind === 'invite_member') && (
+                    {x.kind === 'invite_member' && (
+                      <Select className="sm:col-span-2" aria-label="Staff role" value={x.detail?.trim().toLowerCase() ?? ''}
+                        onChange={(e) => edit(x.id, { detail: e.target.value, error: undefined })}>
+                        <option value="">Choose a staff role</option>
+                        {toOptions(roleLabels).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </Select>
+                    )}
+                    {x.kind === 'add_party' && (
                       <Input className="sm:col-span-2" aria-label="Role" placeholder="Role" value={x.detail ?? ''} onChange={(e) => edit(x.id, { detail: e.target.value })} />
                     )}
                     {(x.kind === 'client' || x.kind === 'update_client' || x.kind === 'invite_member') && (
@@ -733,6 +751,8 @@ export default function ClerkPage() {
                 {x.source && (x.unsure || x.quoteVerified === false) && (
                   <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">“{x.source}”</p>
                 )}
+
+                {x.kind === 'task' && x.status === 'completed' && <p className="text-sm font-medium">Will be saved as completed</p>}
 
                 {(x.kind === 'update_task' || x.kind === 'update_matter') && x.status && (
                   <p className="text-sm font-medium">Status will change to {taskStatuses[x.status as TaskStatus] ?? x.status.replace('_', ' ')}</p>

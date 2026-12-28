@@ -75,7 +75,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const newPassword = mode === 'signup' || mode === 'reset';
   return (
     <main className={styles.page}>
-      <div className={styles.panel}>
+      <div className={mode === 'signin' || mode === 'signup' ? styles.panel + ' ' + styles.open : styles.panel}>
         <div className={styles.cover}>
           <Link href="/" aria-label="Coram home" className="inline-flex self-start"><Brand /></Link>
           <div className={styles.print}>

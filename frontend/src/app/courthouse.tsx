@@ -1,7 +1,7 @@
 ﻿/** Original two-ink illustration for the public home page. */
 export default function Courthouse() {
   return (
-    <svg viewBox="0 0 600 480" aria-hidden="true" className="w-full text-[#302d26]" fill="var(--background)" stroke="currentColor" strokeLinejoin="round">
+    <svg viewBox="0 0 600 480" aria-hidden="true" className="w-full text-[#10264c]" fill="var(--background)" stroke="currentColor" strokeLinejoin="round">
       <defs>
         <pattern id="engraving" width="4" height="4" patternUnits="userSpaceOnUse">
           <path d="M0 4 4 0" strokeWidth=".8" />
