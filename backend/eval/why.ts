@@ -49,7 +49,7 @@ const main = async () => {
       outcome = error instanceof Error ? error.name : 'failed';
     }
     lines.push(`${name}: ${outcome} after ${Math.round((Date.now() - began) / 1000)}s`);
-    console.log(lines.at(-1));
+    console.log(lines[lines.length - 1]);
     await new Promise((resolve) => setTimeout(resolve, 13_000));
   }
   console.log(`::notice title=Why::${lines.join('%0A')}`);
