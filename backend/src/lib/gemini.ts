@@ -12,7 +12,7 @@ type Ask = {
   tools: ClerkTool[];
   contents: { role: 'user' | 'model'; parts: unknown[] }[];
   run: (name: string, input: unknown) => Promise<ToolOutput>;
-  /** A second model to ask when the first is overloaded, out of allowance or silent. */
+  /** Models to ask when the first is overloaded, out of allowance or silent: a comma-separated list, in order. */
   backup?: string | undefined;
   onBackup?: () => void;
 };
@@ -54,21 +54,21 @@ const resting = new Map<string, number>();
 
 export const askGemini = async (ask: Ask): Promise<unknown> => {
   const { backup, onBackup, model, contents } = ask;
-  const end = Date.now() + 55_000;
-  if (!backup || backup === model) return converse(ask, model, contents, end, true);
-  if ((resting.get(model) ?? 0) > Date.now()) {
-    onBackup?.();
-    return converse(ask, backup, [...contents], end, true);
-  }
-  try {
-    // No second try here: a failed request still counts against the daily allowance.
-    return await converse(ask, model, [...contents], Date.now() + 15_000, false);
-  } catch (error) {
-    if (!(error instanceof HttpError)) throw error;
-    resting.set(model, Date.now() + 15 * 60_000);
-    onBackup?.();
-    // A fresh conversation: thought signatures from one model mean nothing to another.
-    return converse(ask, backup, [...contents], end, true);
+  const end = Date.now() + 62_000;
+  const chain = [...new Set([model, ...(backup ?? '').split(',').map((m) => m.trim()).filter(Boolean)])];
+  for (let i = 0; ; i++) {
+    const name = chain[i]!;
+    const last = i === chain.length - 1;
+    if (!last && (resting.get(name) ?? 0) > Date.now()) continue;
+    if (i > 0) onBackup?.();
+    try {
+      // Each gets a fresh conversation: thought signatures from one model mean nothing to another.
+      // The first gets no second try, because a failed request still counts against the daily allowance.
+      return await converse(ask, name, [...contents], last ? end : Math.min(end, Date.now() + (i === 0 ? 15_000 : 20_000)), i > 0 || last);
+    } catch (error) {
+      if (last || !(error instanceof HttpError)) throw error;
+      resting.set(name, Date.now() + (i === 0 ? 15 : 2) * 60_000);
+    }
   }
 };
 
