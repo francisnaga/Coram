@@ -39,7 +39,9 @@ export const updateDiaryEventSchema = z.object({
   location: z.string().trim().max(240).optional(),
   sourceReference: z.string().trim().max(240).optional(),
   sourceNote: z.string().trim().max(2000).optional(),
-}).refine((value) => Object.values(value).some((item) => item !== undefined), {
+  assignedToMembershipId: z.string().uuid().optional(),
+  confirmed: z.boolean().optional(),
+}).refine(({ confirmed: _, ...value }) => Object.values(value).some((item) => item !== undefined), {
   message: 'At least one field must be provided',
 }).refine((value) => {
   if (value.startsAt && value.endsAt) {
@@ -55,6 +57,7 @@ export const adjournDiaryEventSchema = z.object({
   startsAt: dateTime,
   allDay: z.boolean().default(false),
   outcome: z.string().trim().min(3).max(1500),
+  assignedToMembershipId: z.string().uuid().optional(),
   confirmed: z.boolean().optional(),
 });
 

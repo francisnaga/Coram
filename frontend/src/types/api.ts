@@ -290,6 +290,8 @@ export interface DiaryEventInput {
 }
 
 export interface DiaryEventUpdateInput {
+  assignedToMembershipId?: string;
+  confirmed?: boolean;
   status?: DiaryEventStatus;
   title?: string;
   description?: string;
