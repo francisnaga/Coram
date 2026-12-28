@@ -64,7 +64,7 @@ const scenarios: Scenario[] = [
   { name: 'Move a meeting time', say: 'Push my meeting with Alhaji Bello to 4pm, same day.', mayAuto: (x) => x.kind === 'reschedule_diary_event',
     check: (a) => { const x = only(a, 'reschedule_diary_event'); return [need(a, 'reschedule_diary_event'), x && x.date !== day(1) && `date changed to ${x.date}`, x && x.time !== '16:00' && `time ${x.time}`]; } },
   { name: 'Morning brief', say: 'What is overdue and what do I have coming this week?',
-    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /Bello/i), /\b[TEM]\d\b/.test(a.reply) && 'shows internal keys', ...wrongDays(a.reply)] },
+    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /counter.affidavit/i, /notice to quit/i, /witness statement/i), /\b[TEM]\d\b/.test(a.reply) && 'shows internal keys', ...wrongDays(a.reply)] },
   { name: 'Find a matter by the other party', say: 'What is happening with Zenith Haulage?',
     check: (a) => [nothing(a), ...mentions(a, /Okonkwo/i, /hearing/i)] },
   { name: 'Close a matter', say: 'We settled the Bello land matter. Close it.', mayAuto: (x) => x.kind === 'update_matter',
