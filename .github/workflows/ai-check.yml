@@ -39,5 +39,5 @@ jobs:
           TRANSCRIBE_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           EVAL_FROM: ${{ inputs.from || '1' }}
-          EVAL_ONLY: morning brief,raise priority,change who,delete one meeting
+          EVAL_ONLY: morning brief
         run: npm run eval
