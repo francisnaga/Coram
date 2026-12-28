@@ -187,6 +187,9 @@ const lagos = (iso: string) => new Date(iso).toLocaleString('sv-SE', { timeZone:
 // Names are user data: keep each one on its own line.
 const clean = (value: string) => value.replace(/\s+/g, ' ').slice(0, 180);
 
+/** The day of the week beside each date: models work it out wrongly. */
+const dated = (iso: string) => `${new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Africa/Lagos' })} ${lagos(iso)}`;
+
 const describe = ({ people, matters, clients, tasks, events, matterTypes, load }: Context, selfId: string) => {
   const person = new Map(people.map((m, i) => [m.membership_id, `P${i + 1}`]));
   const lines = people.map((m) => `${person.get(m.membership_id)}: ${clean(nameOf(m))}, ${m.role}, ${load.get(m.membership_id) ?? 0} open tasks${m.membership_id === selfId ? ' (the speaker)' : ''}`);
@@ -203,10 +206,10 @@ const describe = ({ people, matters, clients, tasks, events, matterTypes, load }
   };
   const now = lagos(new Date().toISOString());
   const taskLines = tasks.slice(0, 150).map((t, i) => {
-    const due = t.due_at ? `, due ${lagos(t.due_at)}${lagos(t.due_at) < now ? ' OVERDUE' : ''}` : ', no due date';
+    const due = t.due_at ? `, due ${dated(t.due_at)}${lagos(t.due_at) < now ? ' OVERDUE' : ''}` : ', no due date';
     return `T${i + 1}: ${clean(t.title)} (${t.status}, ${t.priority ?? 'normal'} priority, ${person.get(t.assigned_to_membership_id) ?? 'staff'}${due})${matterKey(t.matter_id)}`;
   });
-  const eventLines = events.slice(0, 60).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${lagos(e.starts_at)}${e.location ? ` @ ${clean(e.location)}` : ''}${matterKey(e.matter_id)}, responsible ${person.get(e.assigned_to_membership_id ?? '') ?? 'unassigned'}`);
+  const eventLines = events.slice(0, 60).map((e, i) => `E${i + 1}: ${clean(e.title)} [${e.event_type}] on ${dated(e.starts_at)}${e.location ? ` @ ${clean(e.location)}` : ''}${matterKey(e.matter_id)}, responsible ${person.get(e.assigned_to_membership_id ?? '') ?? 'unassigned'}`);
   return [
     `PEOPLE\n${lines.join('\n') || 'none'}`,
     `MATTERS\n${files.join('\n') || 'none'}`,
@@ -294,7 +297,8 @@ const resolve = (
   // A diary entry keeps whoever already has it: the chat has no way to move it.
   if (changesEntry) {
     const holder = ctx.people.find((p) => p.membership_id === existingEvent?.assigned_to_membership_id);
-    if (existingEvent && x.assignee && person?.membership_id !== existingEvent.assigned_to_membership_id) {
+    const moving = x.kind === 'reschedule_diary_event' || x.kind === 'adjourn_diary_event';
+    if (moving && existingEvent && x.assignee && person && person.membership_id !== existingEvent.assigned_to_membership_id) {
       unsure ??= `I cannot change who handles a diary entry. It stays with ${holder ? nameOf(holder) : 'no one'}.`;
     }
     person = undefined;
@@ -325,6 +329,12 @@ const resolve = (
   }
   if (x.kind === 'update_client' && client?.contact_info && x.contactInfo && !x.contactInfo.includes(client.contact_info)) {
     unsure ??= `This replaces “${clean(client.contact_info).slice(0, 80)}”. Check nothing else is lost.`;
+  }
+  const same = (title: string) => title.trim().toLowerCase() === x.title.trim().toLowerCase();
+  if (!x.draftRef && ((x.kind === 'task' && ctx.tasks.some((t) => same(t.title)))
+    || (['hearing', 'filing_deadline', 'appointment', 'meeting', 'follow_up'].includes(x.kind)
+      && ctx.events.some((e) => same(e.title) && lagos(e.starts_at).slice(0, 10) === date)))) {
+    unsure ??= 'This already exists. Approving would make a second copy.';
   }
   if (x.kind === 'invite_member' && !x.contactInfo?.includes('@')) unsure ??= 'What is their email address?';
   if (!person && !x.assignee && ['task', 'appointment', 'meeting', 'follow_up', 'hearing', 'filing_deadline'].includes(x.kind)) reason = 'Saved to you';
@@ -369,11 +379,11 @@ const found = (ctx: Context, area: LookUp['area'], rows: Record<string, unknown>
   const lines = rows.map((r) => {
     if (area === 'diary') {
       const e = r as unknown as DiaryEventLite & { status: string; verification_status: string; description: string | null };
-      return `${keyed<DiaryEventLite>(ctx.events, e, 'E')}: ${clean(e.title)} [${e.event_type}] ${lagos(e.starts_at)}, ${e.status}, date ${e.verification_status}${e.location ? ` @ ${clean(e.location)}` : ''}${file(e.matter_id)}, responsible ${staff(e.assigned_to_membership_id)}${e.description ? `. Notes: ${clean(e.description)}` : ''}`;
+      return `${keyed<DiaryEventLite>(ctx.events, e, 'E')}: ${clean(e.title)} [${e.event_type}] ${dated(e.starts_at)}, ${e.status}, date ${e.verification_status}${e.location ? ` @ ${clean(e.location)}` : ''}${file(e.matter_id)}, responsible ${staff(e.assigned_to_membership_id)}${e.description ? `. Notes: ${clean(e.description)}` : ''}`;
     }
     if (area === 'tasks') {
       const t = r as unknown as OpenTask & { priority: string };
-      return `${keyed<OpenTask>(ctx.tasks, t, 'T')}: ${clean(t.title)} (${t.status}, ${t.priority}, ${staff(t.assigned_to_membership_id)}, ${t.due_at ? `due ${lagos(t.due_at)}` : 'no due date'})${file(t.matter_id)}`;
+      return `${keyed<OpenTask>(ctx.tasks, t, 'T')}: ${clean(t.title)} (${t.status}, ${t.priority}, ${staff(t.assigned_to_membership_id)}, ${t.due_at ? `due ${dated(t.due_at)}` : 'no due date'})${file(t.matter_id)}`;
     }
     if (area === 'clients') {
       const c = r as unknown as Client & { archived_at: string | null };

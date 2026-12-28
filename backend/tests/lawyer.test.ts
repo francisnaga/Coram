@@ -173,3 +173,11 @@ test('Gemini: a third model is tried when the first two are overloaded', async (
   } finally { globalThis.fetch = real; }
   assert.match(asked[asked.length - 1]!, /third/);
 });
+
+test('a second copy of something already there waits, and a cancel is not read as a handover', async () => {
+  const copy = await cardFor("Make Mrs Okonkwo's witness statement urgent", { kind: 'task', title: 'Draft witness statement for Mrs Okonkwo', priority: 'urgent' });
+  assert.notEqual(copy.auto, true);
+  assert.match(copy.unsure!, /already exists/);
+  const cancel = await cardFor('Delete my meeting with Alhaji Bello', { kind: 'cancel_diary_event', eventRef: 'E3', assignee: 'Bola', assigneeRef: 'P2' });
+  assert.equal(cancel.unsure, undefined);
+});

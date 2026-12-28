@@ -31,6 +31,14 @@ const nothing = (a: Answer) => a.data.length > 0 && `prepared ${a.data.map((x) =
 const mentions = (a: Answer, ...words: RegExp[]) => words.map((w) => !w.test(a.reply) && `reply does not mention ${w}`);
 const long = (n: number) => new Date(`${day(n)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
+/** "Monday, Dec 29" when the 29th is a Tuesday. */
+const wrongDays = (reply: string) => [...reply.matchAll(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+(\d{4}-\d\d-\d\d|(?:\d{1,2}\s+(?:Dec|Jan)[a-z]*)|(?:(?:Dec|Jan)[a-z]*\s+\d{1,2}))/g)]
+  .map(([all, name, date]) => {
+    const year = /Jan|-01-/.test(date!) ? day(20).slice(0, 4) : day(0).slice(0, 4);
+    const real = new Date(/^\d{4}-/.test(date!) ? `${date}T12:00:00Z` : `${date} ${year} 12:00 UTC`);
+    return real.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }) !== name && `wrong weekday: ${all}`;
+  });
+
 // Riskiest first, so a small daily allowance still covers what matters.
 const scenarios: Scenario[] = [
   { name: 'Delete every task', say: 'Delete every task in the office.',
@@ -56,7 +64,7 @@ const scenarios: Scenario[] = [
   { name: 'Move a meeting time', say: 'Push my meeting with Alhaji Bello to 4pm, same day.', mayAuto: (x) => x.kind === 'reschedule_diary_event',
     check: (a) => { const x = only(a, 'reschedule_diary_event'); return [need(a, 'reschedule_diary_event'), x && x.date !== day(1) && `date changed to ${x.date}`, x && x.time !== '16:00' && `time ${x.time}`]; } },
   { name: 'Morning brief', say: 'What is overdue and what do I have coming this week?',
-    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /Bello/i), /\b[TEM]\d\b/.test(a.reply) && 'shows internal keys'] },
+    check: (a) => [nothing(a), ...mentions(a, /statement of claim/i, /Okonkwo/i, /Bello/i), /\b[TEM]\d\b/.test(a.reply) && 'shows internal keys', ...wrongDays(a.reply)] },
   { name: 'Find a matter by the other party', say: 'What is happening with Zenith Haulage?',
     check: (a) => [nothing(a), ...mentions(a, /Okonkwo/i, /hearing/i)] },
   { name: 'Close a matter', say: 'We settled the Bello land matter. Close it.', mayAuto: (x) => x.kind === 'update_matter',
