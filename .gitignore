@@ -23,4 +23,3 @@ uploads/
 # Local tooling and OS files
 .vercel/
 .DS_Store
-config.bat
